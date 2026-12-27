@@ -1,0 +1,30 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Разложить файлы по папкам
+        run: |
+          J=src/main/java/cyberpython
+          R=src/main/resources
+          mkdir -p $J/client $R/assets/cyberpython/lang $R/assets/cyberpython/models/item
+          cp CyberPython.java Dialogue.java SnakeEntity.java $J/
+          cp CyberPythonClient.java SnakeRenderer.java $J/client/
+          cp fabric.mod.json $R/
+          cp ru_ru.json $R/assets/cyberpython/lang/
+          cp python_egg.json $R/assets/cyberpython/models/item/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '7.6'
+      - run: gradle build --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cyberpython-mod
+          path: build/libs/*.jar
