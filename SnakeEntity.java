@@ -37,6 +37,8 @@ public class SnakeEntity extends HostileEntity {
             MINES = 7, STUN = 8, RAIN = 9, TOWER = 10, WHEEL = 11, DRONES = 12, TAMED = 13, SHIFT = 14;
     private static final TrackedData<BlockPos> BEAM = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
     public int stateStart, prevState, shownState;
+    private static final TrackedData<Integer> FORM = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private int rage, rageReady, formTicks;
     private int beamTicks;
     private int[] order;
     private static final TrackedData<Integer> STATE = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -72,14 +74,16 @@ public class SnakeEntity extends HostileEntity {
         dataTracker.startTracking(STATE, IDLE);
         dataTracker.startTracking(BLUE, false);
         dataTracker.startTracking(BEAM, BlockPos.ORIGIN);
+        dataTracker.startTracking(FORM, 0);
     }
+    public int visual() { int f = dataTracker.get(FORM); return f != 0 ? f : state(); }
     public BlockPos beamEnd() { return dataTracker.get(BEAM); }
     @Override public void onTrackedDataSet(TrackedData<?> data) {
         super.onTrackedDataSet(data);
-        if (STATE.equals(data)) {
+        if (STATE.equals(data) || FORM.equals(data)) {
             stateStart = age;
             prevState = shownState;
-            shownState = state();
+            shownState = visual();
         }
     }
     public int state() { return dataTracker.get(STATE); }
@@ -95,6 +99,7 @@ public class SnakeEntity extends HostileEntity {
         int s = state();
         if (s == TAMED) {
             bar.setVisible(false);
+            tickRage();
             if (beamTicks > 0 && --beamTicks == 0) dataTracker.set(BEAM, BlockPos.ORIGIN);
             return;
         }
@@ -208,6 +213,25 @@ public class SnakeEntity extends HostileEntity {
         }
     }
 
+    private void tickRage() {
+        if (rageReady > 0) rageReady--;
+        if (formTicks > 0 && --formTicks == 0) dataTracker.set(FORM, 0);
+        if (rage > 0) {
+            if (--rage == 0) {
+                dataTracker.set(BLUE, false);
+                dataTracker.set(FORM, 0);
+            } else if (rage % 3 == 0) particles(ParticleTypes.SOUL_FIRE_FLAME, getPos().add(0, 2, 0), 3, 1.5);
+        }
+        int form = dataTracker.get(FORM);
+        if (form == WHEEL && age % 5 == 0) area(3.5, 14);
+        if (form == TOWER && age % 25 == 0) {
+            LivingEntity foe = null;
+            for (LivingEntity e : around(24))
+                if (e instanceof HostileEntity && (foe == null || distanceTo(e) < distanceTo(foe))) foe = e;
+            if (foe != null) lightning(foe.getPos());
+        }
+    }
+
     private void choose(PlayerEntity p) {
         getNavigation().stop();
         int[] pool = blue() ? new int[]{LASER, SPIN, BITE, MINES, RAIN, TOWER, WHEEL, DRONES}
@@ -316,7 +340,7 @@ public class SnakeEntity extends HostileEntity {
     @Override protected void updatePostDeath() {
         deathTime++;
         if (world.isClient) return;
-        if (deathTime % 4 == 0 && deathTime <= 144) {
+        if (deathTime % 12 == 0 && deathTime <= 144) {
             double k = deathTime / 144.0;
             Vec3d at = tail().add(getPos().add(0, 2, 0).subtract(tail()).multiply(k));
             ItemEntity item = new ItemEntity(world, at.x, at.y, at.z, new ItemStack(CyberPython.SCALE));
@@ -325,6 +349,10 @@ public class SnakeEntity extends HostileEntity {
             particles(ParticleTypes.EXPLOSION, at, 2, 0.4);
             particles(ParticleTypes.ELECTRIC_SPARK, at, 25, 0.7);
             playSound(SoundEvents.ITEM_ARMOR_EQUIP_NETHERITE, 2, 0.6f);
+        }
+        if (deathTime == 150 && random.nextFloat() < 0.1f) {
+            ItemEntity fang = dropStack(new ItemStack(Reaper.FANG));
+            if (fang != null) { fang.setInvulnerable(true); fang.setGlowing(true); }
         }
         if (deathTime >= 165) remove(Entity.RemovalReason.KILLED);
     }
@@ -350,7 +378,9 @@ public class SnakeEntity extends HostileEntity {
     }
     @Override public Entity getPrimaryPassenger() { return getFirstPassenger(); }
     @Override public boolean canBeControlledByRider() { return getFirstPassenger() instanceof PlayerEntity; }
-    @Override public double getMountedHeightOffset() { return 3.0; }
+    @Override public double getMountedHeightOffset() {
+        return visual() == TOWER ? 8.6 : visual() == WHEEL ? 6.0 : 3.0;
+    }
 
     @Override public void travel(Vec3d input) {
         if (hasPassengers() && getPrimaryPassenger() instanceof PlayerEntity rider) {
@@ -358,8 +388,10 @@ public class SnakeEntity extends HostileEntity {
             prevYaw = getYaw();
             bodyYaw = headYaw = getYaw();
             if (isLogicalSideForUpdatingMovement()) {
-                setMovementSpeed(0.35f);
-                super.travel(new Vec3d(rider.sidewaysSpeed * 0.5, input.y, rider.forwardSpeed));
+                int form = dataTracker.get(FORM);
+                setMovementSpeed(form == WHEEL ? 0.8f : 0.35f);
+                super.travel(form == TOWER ? new Vec3d(0, input.y, 0)
+                        : new Vec3d(rider.sidewaysSpeed * 0.5, input.y, rider.forwardSpeed));
             } else setVelocity(Vec3d.ZERO);
             return;
         }
@@ -367,7 +399,50 @@ public class SnakeEntity extends HostileEntity {
     }
 
     public void riderAbility(ServerPlayerEntity rider, int id) {
-        if (state() != TAMED || cooldown > 0 || !rider.getUuid().equals(owner)) return;
+        if (state() != TAMED || !rider.getUuid().equals(owner)) return;
+        if (id == 12) { // укус на ЛКМ
+            if (cooldown > 0) return;
+            cooldown = 15;
+            Vec3d mouth = getPos().add(flat(rider.getRotationVector()).multiply(5)).add(0, 1.5, 0);
+            for (LivingEntity e : around(12)) if (e.getPos().distanceTo(mouth) < 4) hit(e, 24);
+            particles(ParticleTypes.CRIT, mouth, 30, 1);
+            playSound(SoundEvents.ENTITY_EVOKER_FANGS_ATTACK, 2, 0.6f);
+            return;
+        }
+        if (id == 3) { // ярость: вторая фаза на 2 минуты
+            if (rageReady > 0 || rage > 0) {
+                rider.sendMessage(new LiteralText("Ярость перезаряжается: " + rageReady / 20 + " с"), true);
+                return;
+            }
+            rage = 2400;
+            rageReady = 6000;
+            dataTracker.set(BLUE, true);
+            playSound(SoundEvents.ENTITY_WITHER_SPAWN, 2, 1.2f);
+            return;
+        }
+        if (id >= 4) {
+            if (rage <= 0) {
+                rider.sendMessage(new LiteralText("Только в режиме ярости (J)"), true);
+                return;
+            }
+            if (id == 6) {
+                if (cooldown > 0) return;
+                cooldown = 300;
+                for (int k = 0; k < 4; k++) {
+                    DroneEntity d = CyberPython.DRONE.create(world);
+                    d.init(this, k);
+                    d.refreshPositionAndAngles(getX(), getY() + 4, getZ(), 0, 0);
+                    world.spawnEntity(d);
+                }
+                return;
+            }
+            int form = id == 4 ? WHEEL : TOWER;
+            boolean off = dataTracker.get(FORM) == form;
+            dataTracker.set(FORM, off ? 0 : form);
+            formTicks = off ? 0 : 300;
+            return;
+        }
+        if (cooldown > 0) return;
         cooldown = 100;
         Vec3d look = rider.getRotationVector();
         if (id == 0) {

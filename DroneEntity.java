@@ -29,12 +29,21 @@ public class DroneEntity extends HostileEntity {
 
     @Override protected void mobTick() {
         if (boss == null || !boss.isAlive() || ++life > 240) { discard(); return; }
-        PlayerEntity p = world.getClosestPlayer(this, 48);
-        if (p == null || p.isCreative() || p.isSpectator()) return;
+        LivingEntity p = null;
+        if (boss.state() == SnakeEntity.TAMED) {
+            for (net.minecraft.entity.mob.HostileEntity e : world.getEntitiesByClass(net.minecraft.entity.mob.HostileEntity.class,
+                    getBoundingBox().expand(24), x -> x.isAlive() && !(x instanceof DroneEntity) && x != boss))
+                if (p == null || distanceTo(e) < distanceTo(p)) p = e;
+            if (p == null) p = boss;
+        } else {
+            PlayerEntity player = world.getClosestPlayer(this, 48);
+            if (player != null && !player.isCreative() && !player.isSpectator()) p = player;
+        }
+        if (p == null) return;
         double a = life * 0.07 + slot * Math.PI / 2;
         Vec3d goal = p.getPos().add(Math.cos(a) * 4, 2.5, Math.sin(a) * 4);
         setVelocity(goal.subtract(getPos()).multiply(0.15));
-        if (life % 40 == slot * 10) {
+        if (life % 40 == slot * 10 && p != boss) {
             Vec3d from = getPos(), d = p.getPos().add(0, 1, 0).subtract(from);
             for (double t = 0; t < 1; t += 0.08) {
                 Vec3d q = from.add(d.multiply(t));

@@ -104,7 +104,7 @@ public class Gear {
 
     public static List<LivingEntity> targets(PlayerEntity user, net.minecraft.util.math.Box box) {
         return user.world.getEntitiesByClass(LivingEntity.class, box, e -> e != user && e.isAlive()
-                && !(e instanceof DaggerEntity) && !(e instanceof SnakeEntity s && s.state() == SnakeEntity.TAMED));
+                && !(e instanceof DaggerEntity) && !(e instanceof FxEntity) && !(e instanceof SnakeEntity s && s.state() == SnakeEntity.TAMED));
     }
     private static List<LivingEntity> cone(PlayerEntity user, double range) {
         Vec3d eye = user.getEyePos(), look = user.getRotationVector();
@@ -175,6 +175,8 @@ public class Gear {
     private static void add(String name, Item item) {
         Registry.register(Registry.ITEM, new Identifier("cyberpython", name), item);
     }
+
+    public static boolean heavy(ItemStack s) { return s.isOf(AXE) || s.isOf(Reaper.SCYTHE); }
 
     public static boolean fullArmor(PlayerEntity p) {
         return p.getEquippedStack(EquipmentSlot.HEAD).isOf(HELMET) && p.getEquippedStack(EquipmentSlot.CHEST).isOf(CHEST)

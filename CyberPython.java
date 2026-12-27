@@ -35,8 +35,15 @@ public class CyberPython implements ModInitializer {
             FabricEntityTypeBuilder.create(SpawnGroup.MISC, DaggerEntity::new)
                     .dimensions(EntityDimensions.fixed(0.6f, 0.6f)).trackedUpdateRate(1).build());
 
+    public static final EntityType<FxEntity> FX = Registry.register(Registry.ENTITY_TYPE,
+            new Identifier("cyberpython", "fx"),
+            FabricEntityTypeBuilder.create(SpawnGroup.MISC, FxEntity::new)
+                    .dimensions(EntityDimensions.fixed(0.5f, 0.5f)).trackRangeBlocks(128).trackedUpdateRate(1).build());
+
     @Override
     public void onInitialize() {
+        Reaper.register();
+        FabricDefaultAttributeRegistry.register(FX, FxEntity.attributes());
         FabricDefaultAttributeRegistry.register(DAGGER, DaggerEntity.attributes());
         Gear.register();
         Skins.register();
@@ -64,7 +71,9 @@ public class CyberPython implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(ABILITY, (server, player, handler, buf, sender) -> {
             int id = buf.readInt();
             server.execute(() -> {
-                if (id >= 10) Gear.key(player, id);
+                if (id >= 20) Reaper.key(player, id);
+                else if (id == 12 && player.getVehicle() instanceof SnakeEntity s) s.riderAbility(player, id);
+                else if (id >= 10) Gear.key(player, id);
                 else if (player.getVehicle() instanceof SnakeEntity s) s.riderAbility(player, id);
             });
         });

@@ -18,7 +18,8 @@ public class ClientSwingMixin {
     private Hand cyberpython$swing(Hand hand) {
         ClientPlayerEntity self = (ClientPlayerEntity) (Object) this;
         boolean daggers = self.getMainHandStack().isOf(Gear.DAGGERS);
-        if (hand == Hand.MAIN_HAND && (daggers || self.getMainHandStack().isOf(Gear.AXE))
+        if (hand == Hand.MAIN_HAND && (daggers || self.getMainHandStack().isOf(Gear.AXE)
+                || self.getVehicle() instanceof cyberpython.SnakeEntity)
                 && MinecraftClient.getInstance().options.attackKey.isPressed()) {
             var buf = PacketByteBufs.create();
             buf.writeInt(12);

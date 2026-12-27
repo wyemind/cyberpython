@@ -18,7 +18,10 @@ put(A + "lang/ru_ru.json", json.dumps({
     "item.cyberpython.python_egg": "Яйцо призыва Кибер-Питона", "item.cyberpython.scale": "Чешуя Кибер-Питона",
     "key.cyberpython.laser": "Змея: лазер", "key.cyberpython.mines": "Змея: мины",
     "key.cyberpython.spin": "Змея: спираль",
-    "key.cyberpython.toss": "Кинжалы: бросок", "key.cyberpython.boost": "Крылья: ускорение", "key.cyberpython.dash": "Поножи: рывок",
+    "key.cyberpython.toss": "Кинжалы: бросок", "item.cyberpython.fang": "Клык Кибер-Питона", "item.cyberpython.robo_scythe": "Робо-коса",
+    "key.cyberpython.rage": "Змея: ярость", "key.cyberpython.wheel": "Змея: колесо", "key.cyberpython.tower": "Змея: башня",
+    "key.cyberpython.drones": "Змея: дроны", "key.cyberpython.serpents": "Коса: змейки", "key.cyberpython.ult": "Коса: казнь",
+    "entity.cyberpython.fx": "Эффект", "key.cyberpython.boost": "Крылья: ускорение", "key.cyberpython.dash": "Поножи: рывок",
     "item.cyberpython.cyber_helmet": "Кибершлем", "item.cyberpython.cyber_chestplate": "Кибернагрудник",
     "item.cyberpython.cyber_leggings": "Киберпоножи", "item.cyberpython.cyber_boots": "Киберботинки",
     "item.cyberpython.cyber_axe": "Двуручный топор Питона", "item.cyberpython.cyber_daggers": "Двойные кинжалы Питона",
@@ -203,3 +206,27 @@ for n in ("skin_black", "skin_yellow", "skin_blue", "skin_metal"):
     put(A + f"blockstates/{n}.json", json.dumps({"variants": {"": {"model": "cyberpython:block/" + n}}}))
     put(A + f"models/block/{n}.json", json.dumps({"parent": "minecraft:block/cube_all",
         "textures": {"all": "cyberpython:block/" + n}}))
+
+# ---------- клык и робо-коса ----------
+icon("fang", [(BLACK,9,3,16,8),(GREEN,9,7,16,9),((240,238,225,255),10,9,16,14),((225,220,200,255),11,14,16,20),
+    ((200,195,175,255),13,20,16,25),(GREEN,14,25,16,29)])
+sc = [el(0,7,-12,9,24), el(1,6.5,-13,9.5,-11,6.5,9.5), el(2,6.75,-6,9.25,-1,6.75,9.25), el(1,6.5,-7,9.5,-6,6.5,9.5),
+      el(1,6.5,-1,9.5,0,6.5,9.5), el(1,6.75,6,9.25,7,6.75,9.25), el(1,6.5,19,9.5,24,6.5,9.5), el(2,6.25,20,6.75,23,7,9)]
+# шестерня
+sc += [el(1,5,24,11,31,6.5,9.5), el(1,6,22.5,10,32,6.75,9.25), el(1,3.5,26,12.5,29.5,6.75,9.25), el(2,7,26.5,9,29,6,10)]
+# изогнутое лезвие
+for x0, x1, lo, hi in [(11,14,24,31), (14,17,22.5,30.5), (17,20,20,29), (20,23,17,26.5), (23,25,13,23),
+                       (25,27,9,19), (27,28.5,5,13)]:
+    sc += [el(0,x0,lo+2,x1,hi), el(1,x0,hi,x1,hi+1,7,9), el(3,x0,lo,x1,lo+2,7.6,8.4)]
+sc += [el(2,12,28,22,29,6.9,9.1)]
+model("robo_scythe", sc, display(view(0,0,0,[0,0,0],0), view(0,-90,0,[1.1,5,1],0.7), view(0,0,-45,[-2.5,-2.5,0],0.38)))
+recipe("robo_scythe", ["FSS", " # ", "#  "], False)
+p = "src/main/resources/data/cyberpython/recipes/robo_scythe.json"
+r = json.load(open(p))
+r["key"] = {"F": {"item": "cyberpython:fang"}, "S": {"item": "cyberpython:scale"}, "#": {"item": "minecraft:stick"}}
+put(p, json.dumps(r))
+# жёлтый кинжал в первом лице разворачиваем от игрока
+p = A + "models/item/cyber_daggers.json"
+d = json.load(open(p))
+d["display"]["firstperson_righthand"]["rotation"] = [0, -90, -50]
+put(p, json.dumps(d))

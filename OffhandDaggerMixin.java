@@ -33,7 +33,7 @@ public class OffhandDaggerMixin {
         m.push();
         if (swing <= 0) return;
         float s = (float) Math.sin(swing * Math.PI);
-        if (p.getMainHandStack().isOf(Gear.AXE) && hand == Hand.MAIN_HAND) { // занос назад и рубящий удар
+        if (Gear.heavy(p.getMainHandStack()) && hand == Hand.MAIN_HAND) { // занос назад и рубящий удар
             float angle = swing < 0.4f ? 45 * swing / 0.4f : swing < 0.65f ? 45 - 135 * (swing - 0.4f) / 0.25f
                     : -90 * (1 - swing) / 0.35f;
             m.translate(-0.35 * s, -0.4, -0.7);

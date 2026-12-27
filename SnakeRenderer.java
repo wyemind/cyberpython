@@ -30,7 +30,7 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
     @Override
     public void render(SnakeEntity e, float yaw, float delta, MatrixStack m, VertexConsumerProvider v, int light) {
         float t = e.age + delta;
-        int state = e.state();
+        int state = e.visual();
         m.push();
         m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-yaw));
         Vec3d[] pts = new Vec3d[N];

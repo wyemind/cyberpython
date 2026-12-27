@@ -29,7 +29,7 @@ public class BipedPoseMixin {
             arm.roll = 0;
             return;
         }
-        if (!e.getMainHandStack().isOf(Gear.AXE)) return;
+        if (!Gear.heavy(e.getMainHandStack())) return;
         if (Gear.CLIENT_SPIN.containsKey(e.getId())) { // руки вытянуты вперёд
             rightArm.pitch = -1.55f;
             rightArm.yaw = -0.15f;

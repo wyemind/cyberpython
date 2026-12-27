@@ -100,7 +100,7 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
                 m.pop();
             }
         }
-        if (p.getMainHandStack().isOf(Gear.AXE)) { // топор двумя руками, лезвие над правым плечом
+        if (Gear.heavy(p.getMainHandStack())) { // топор двумя руками, лезвие над правым плечом
             m.push();
             model.body.rotate(m);
             if (Gear.CLIENT_SPIN.containsKey(p.getId())) {

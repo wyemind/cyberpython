@@ -13,7 +13,7 @@ public class SwingDurationMixin {
     @Inject(method = "getHandSwingDuration", at = @At("HEAD"), cancellable = true)
     private void cyberpython$duration(CallbackInfoReturnable<Integer> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
-        if (self.getMainHandStack().isOf(Gear.AXE)) cir.setReturnValue(14);
+        if (Gear.heavy(self.getMainHandStack())) cir.setReturnValue(14);
         else if (self.getMainHandStack().isOf(Gear.DAGGERS)) cir.setReturnValue(8);
     }
 }
