@@ -20,9 +20,9 @@ public final class Lair {
         BlockState[] ground = {Blocks.COARSE_DIRT.getDefaultState(), Blocks.BROWN_TERRACOTTA.getDefaultState(),
                 Blocks.YELLOW_TERRACOTTA.getDefaultState(), Blocks.LIGHT_GRAY_TERRACOTTA.getDefaultState(),
                 Blocks.GRAVEL.getDefaultState(), Blocks.SAND.getDefaultState()};
-        for (int x = -40; x <= 40; x++) for (int z = -40; z <= 40; z++) {
-            if (x * x + z * z > 1600) continue;
-            for (int y = 0; y < 24; y++) set(w, c.add(x, y, z), Blocks.AIR.getDefaultState());
+        for (int x = -40; x <= 70; x++) for (int z = -70; z <= 70; z++) {
+            if (x * x + z * z > 4900) continue;
+            for (int y = 0; y < 24; y++) if (!w.isAir(c.add(x, y, z))) set(w, c.add(x, y, z), Blocks.AIR.getDefaultState());
             for (int y = -4; y < -1; y++) set(w, c.add(x, y, z), Blocks.STONE.getDefaultState());
             // крупные пятна жёлтого, серого и коричневого
             int patch = Math.floorMod((int) (Math.sin(x * 0.19) * 3 + Math.cos(z * 0.23) * 3 + Math.sin((x + z) * 0.11) * 2), 5);
@@ -40,26 +40,43 @@ public final class Lair {
         skull(w, c.add(0, 0, -12), r);
         ruin(w, c.add(-24, 0, 8), 0);
         ruin(w, c.add(24, 0, 10), 1);
-        ruin(w, c.add(16, 0, -26), 2);
+        ruin(w, c.add(16, 0, -30), 2);
+        for (int i = 0; i < 26; i++) { // кости и обломки по краям пустоши
+            double a = r.nextDouble() * Math.PI * 2, d = 32 + r.nextDouble() * 34;
+            BlockPos q = c.add((int) (Math.cos(a) * d), 0, (int) (Math.sin(a) * d));
+            if (Math.abs(q.getX() - c.getX()) < 8 && q.getZ() > c.getZ()) continue;
+            int h = 3 + r.nextInt(5);
+            for (int y = 0; y < h; y++) set(w, q.add(y * y / 9, y, 0),
+                    i % 2 == 0 ? Blocks.BONE_BLOCK.getDefaultState() : Blocks.BASALT.getDefaultState());
+        }
     }
 
     private static void skull(ServerWorld w, BlockPos c, Random r) {
         BlockState bone = Blocks.BONE_BLOCK.getDefaultState(), old = Blocks.SMOOTH_SANDSTONE.getDefaultState();
-        for (int x = -12; x <= 12; x++) for (int y = 0; y <= 20; y++) for (int z = -12; z <= 12; z++) {
-            double d = sq(x / 11.0) + sq((y - 9) / 11.0) + sq(z / 10.0);
-            if (d > 1 || d < 0.68) continue;
-            boolean eye = z > 0 && sq(x / 5.0) + sq((y - 12) / 4.5) < 1;   // один огромный глаз
-            boolean mouth = z > 0 && Math.abs(x) <= 5 && y >= 0 && y <= 5;
-            boolean back = z < 0 && sq(x / 4.0) + sq((y - 4) / 4.5) < 1;   // дыра в затылке
+        for (int x = -7; x <= 7; x++) for (int y = 0; y <= 12; y++) for (int z = -7; z <= 7; z++) {
+            double d = sq(x / 7.3) + sq((y - 5) / 7.3) + sq(z / 6.6);
+            if (d > 1 || d < 0.6) continue;
+            boolean eye = z > 0 && sq(x / 3.2) + sq((y - 6) / 2.7) < 1;   // один огромный глаз
+            boolean mouth = z > 0 && Math.abs(x) <= 2 && y <= 2;
+            boolean back = z < 0 && Math.abs(x) <= 2 && y <= 3;           // дыра в затылке
             if (!eye && !mouth && !back) set(w, c.add(x, y, z), r.nextInt(6) == 0 ? old : bone);
         }
-        for (int x = -5; x <= 5; x += 2) { // зубы
-            for (int y = 0; y < 2; y++) set(w, c.add(x, y, 9), bone);
-            set(w, c.add(x, 5, 9), bone);
+        for (int x = -2; x <= 2; x += 2) set(w, c.add(x, 2, 6), bone);    // клыки сверху
+        for (int s : new int[]{-1, 1}) for (int i = 0; i < 6; i++) {      // рога и бровь
+            set(w, c.add(s * (5 + i / 2), 10 + i, 1 - i / 3), bone);
+            if (i < 5) set(w, c.add(s * i, 10 - i / 3, 6), old);
         }
-        for (int s : new int[]{-1, 1}) for (int i = 0; i < 9; i++) { // рога и бровь
-            set(w, c.add(s * (8 + i / 2), 15 + i, 2 - i / 3), bone);
-            if (i < 7) set(w, c.add(s * i, 17 - i / 4, 9), old);
+        // насыпи точно под путём змеи, чтобы она ползла, а не летела
+        double[][] path = SnakeEntity.PATH;
+        for (int i = 0; i + 1 < path.length; i++) for (double f = 0; f <= 1; f += 0.05) {
+            double px = path[i][0] + (path[i + 1][0] - path[i][0]) * f;
+            double py = path[i][1] + (path[i + 1][1] - path[i][1]) * f;
+            double pz = path[i][2] + (path[i + 1][2] - path[i][2]) * f;
+            for (int dx = -1; dx <= 1; dx++) {
+                int x = (int) Math.floor(px + 0.5) + dx, z = (int) Math.floor(pz + 0.5);
+                if (Math.abs(x) <= 1 && z > 0) continue; // проход через пасть свободен
+                for (int y = 0; y < (int) Math.floor(py + 0.2); y++) set(w, c.add(x, y, z), old);
+            }
         }
     }
     private static double sq(double v) { return v * v; }

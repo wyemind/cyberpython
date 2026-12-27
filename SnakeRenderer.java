@@ -56,7 +56,7 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
                     last = cur;
                     cur = older;
                 }
-                pts[i] = cur.subtract(now).rotateY(turn).add(0, 0.8, 0);
+                pts[i] = cur.subtract(now).rotateY(turn).add(0, 0.5, 0);
             }
         }
         float progress = MathHelper.clamp((t - e.stateStart) / 100f, 0, 1);

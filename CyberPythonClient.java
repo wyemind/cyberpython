@@ -50,6 +50,9 @@ public class CyberPythonClient implements ClientModInitializer {
             client.execute(() -> CineCamera.start(shot, subject, target, ticks));
         });
         ClientTickEvents.END_CLIENT_TICK.register(CineCamera::tick);
+        net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlocks(
+                net.minecraft.client.render.RenderLayer.getCutout(), cyberpython.Skins.RUNE, cyberpython.Skins.RED,
+                cyberpython.Skins.GREEN, cyberpython.Skins.SLASH, cyberpython.Skins.BOOM);
         KeyBinding toss = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.cyberpython.toss",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_X, "category.cyberpython"));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

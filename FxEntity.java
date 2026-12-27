@@ -16,7 +16,8 @@ import net.minecraft.world.World;
 
 /** Мини-змейка (UFO=false) или НЛО (UFO=true). */
 public class FxEntity extends MobEntity {
-    private static final TrackedData<Boolean> UFO = DataTracker.registerData(FxEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    private static final TrackedData<Integer> KIND = DataTracker.registerData(FxEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> OWNER = DataTracker.registerData(FxEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private PlayerEntity owner;
     private LivingEntity target;
     private int life;
@@ -35,21 +36,32 @@ public class FxEntity extends MobEntity {
 
     @Override protected void initDataTracker() {
         super.initDataTracker();
-        dataTracker.startTracking(UFO, false);
+        dataTracker.startTracking(KIND, 0);
+        dataTracker.startTracking(OWNER, -1);
     }
-    public boolean ufo() { return dataTracker.get(UFO); }
+    public boolean ufo() { return dataTracker.get(KIND) == 1; }
+    public boolean stage() { return dataTracker.get(KIND) == 2; }
+    public int ownerId() { return dataTracker.get(OWNER); }
+
+    public void stage(PlayerEntity owner, Vec3d at) {
+        this.owner = owner;
+        dataTracker.set(KIND, 2);
+        dataTracker.set(OWNER, owner.getId());
+        refreshPositionAndAngles(at.x, at.y, at.z, 0, 0);
+    }
 
     public void start(PlayerEntity owner, LivingEntity target, Vec3d at, boolean ufo) {
         this.owner = owner;
         this.target = target;
-        dataTracker.set(UFO, ufo);
+        dataTracker.set(KIND, ufo ? 1 : 0);
         refreshPositionAndAngles(at.x, at.y, at.z, 0, 0);
     }
 
     @Override public void tick() {
         super.tick();
         if (world.isClient) return;
-        if (owner == null || ++life > (ufo() ? 75 : 120)) { discard(); return; }
+        if (owner == null || ++life > (stage() ? 188 : ufo() ? 75 : 120)) { discard(); return; }
+        if (stage()) return;
         if (ufo()) { // медленно спускается с неба
             if (life < 55) setPosition(getX(), getY() - 0.2, getZ());
             return;

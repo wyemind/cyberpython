@@ -28,6 +28,12 @@ public final class CineCamera {
         }
     }
 
+    /** Во время казни видны только герой, враг и декорации. */
+    public static boolean hides(Entity e) {
+        return shot == Cine.ULT && e.getId() != subjectId && e.getId() != targetId
+                && !(e instanceof cyberpython.FxEntity);
+    }
+
     public static boolean active() { return shot != 0; }
 
     private static Vec3d lerped(Entity e, float d) {
@@ -77,10 +83,10 @@ public final class CineCamera {
             }
         } else if (shot == Cine.EMERGE) { // неподвижные точки у черепа, взгляд следит за головой
             if (origin == null) origin = at;
-            if (t < 55) wantPos = origin.add(20, 9, -2);                  // сбоку: заползает в затылок
+            if (t < 55) wantPos = origin.add(14, 7, -2);                  // сбоку: заползает в затылок
             else {
                 double k = MathHelper.clamp((t - 55) / 170.0, 0, 1);
-                wantPos = origin.add(20 - 34 * k, 8 + 4 * k, 46);         // перед лицом черепа
+                wantPos = origin.add(14 - 24 * k, 6 + 3 * k, 33);         // перед лицом черепа
             }
             cut = cut || time == 55;
             wantLook = at.add(0, 1.5, 0);

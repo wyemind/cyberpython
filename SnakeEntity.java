@@ -79,24 +79,30 @@ public class SnakeEntity extends HostileEntity {
     }
     public void setLair(BlockPos skull) {
         lair = skull;
-        refreshPositionAndAngles(skull.getX() + 0.5, skull.getY(), skull.getZ() - 16, 0, 0);
+        refreshPositionAndAngles(skull.getX() + 0.5, skull.getY(), skull.getZ() - 13, 0, 0);
     }
 
     /** Путь: за черепом -> в затылок -> из пасти -> назад внутрь -> из глаза -> на землю. */
-    private static final double[][] PATH = {{0, 0, -18}, {0, 2, -10}, {0, 2, 0}, {0, 1, 9}, {0, 1.5, 14},
-            {4, 4, 12}, {2, 5, 4}, {0, 10, 2}, {0, 11, 10}, {0, 10, 15}, {0, 0, 20}};
+    static final double[][] PATH = {{0, 0, -13}, {0, 0, -7}, {0, 0, 0}, {0, 0, 6}, {0, 0, 9.5},
+            {3, 0, 6}, {3.5, 0, -3}, {3, 1.8, 0}, {2, 4, 4}, {0, 4, 6}, {-3, 2.5, 8}, {-6, 0.8, 10}, {-4, 0, 14}, {0, 0, 17}};
 
     private void emerge() {
-        double k = Math.min(1, time / 220.0) * (PATH.length - 1);
-        int i = Math.min((int) k, PATH.length - 2);
-        double f = k - i;
+        double total = 0; // равномерная скорость по всей длине пути
+        double[] len = new double[PATH.length - 1];
+        for (int n = 0; n < len.length; n++) {
+            len[n] = new Vec3d(PATH[n + 1][0] - PATH[n][0], PATH[n + 1][1] - PATH[n][1], PATH[n + 1][2] - PATH[n][2]).length();
+            total += len[n];
+        }
+        double left = Math.min(1, time / 220.0) * total;
+        int i = 0;
+        while (i < len.length - 1 && left > len[i]) left -= len[i++];
+        double f = Math.min(1, left / len[i]);
         double[] a = PATH[i], b = PATH[i + 1];
         Vec3d to = new Vec3d(lair.getX() + 0.5 + a[0] + (b[0] - a[0]) * f, lair.getY() + a[1] + (b[1] - a[1]) * f,
                 lair.getZ() + 0.5 + a[2] + (b[2] - a[2]) * f);
         face(to.add(to.subtract(getPos())));
         setPosition(to.x, to.y, to.z);
         setVelocity(Vec3d.ZERO);
-        particles(ParticleTypes.LARGE_SMOKE, to, 4, 0.8);
         if (time == 80 || time == 170) playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 4, 0.6f);
         if (time < 225) return;
         noClip = false;
@@ -168,9 +174,9 @@ public class SnakeEntity extends HostileEntity {
         ServerPlayerEntity p = nearest();
         if (s == EMERGE) { emerge(); return; }
         if (s == IDLE && lair != null) { // ждёт за черепом
-            Vec3d front = Vec3d.ofCenter(lair).add(0, 0, 24);
+            Vec3d front = Vec3d.ofCenter(lair).add(0, 0, 20);
             for (ServerPlayerEntity near : ((ServerWorld) world).getPlayers()) {
-                if (near.isSpectator() || near.getPos().distanceTo(front) > 26) continue;
+                if (near.isSpectator() || near.getPos().distanceTo(front) > 24) continue;
                 talker = near.getUuid();
                 noClip = true;
                 setNoGravity(true);

@@ -167,7 +167,7 @@ for layer in (1, 2):
     png(f"src/main/resources/assets/minecraft/textures/models/armor/cyber_layer_{layer}.png", 64, 32, armor)
 
 put("src/main/resources/cyberpython.mixins.json", json.dumps({"required": True, "package": "cyberpython.mixin",
-    "compatibilityLevel": "JAVA_17", "mixins": ["SwingDurationMixin"], "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin", "ClientSwingMixin", "CineCameraMixin"],
+    "compatibilityLevel": "JAVA_17", "mixins": ["SwingDurationMixin"], "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin", "ClientSwingMixin", "CineCameraMixin", "HideEntitiesMixin"],
     "injectors": {"defaultRequire": 1}}))
 def recipe(name, pattern, stick=False):
     key = {"S": {"item": "cyberpython:scale"}}
@@ -260,3 +260,54 @@ for name, edge in (("cyber_daggers", 6), ("dagger_left", 4)):
     d["elements"] += [el(edge, 6.75, y, 9.25, y + .3, 7.2, 8.8) for y in (1.5, 3, 5)] + [
         el(edge + 1, 7.6, -.5, 8.4, .5, 6.6, 9.4), el(1, 6, 7.25, 7, 9, 7.6, 8.4), el(edge, 6.25, 13, 6.75, 15, 7.75, 8.25)]
     put(p, json.dumps(d))
+
+# ---------- текстуры декораций казни (32x32, с прозрачностью) ----------
+def fx(name, fn):
+    png(A + f"textures/block/{name}.png", 32, 32, fn)
+    put(A + f"blockstates/{name}.json", json.dumps({"variants": {"": {"model": "cyberpython:block/" + name}}}))
+    put(A + f"models/block/{name}.json", json.dumps({"parent": "minecraft:block/cube_all",
+        "textures": {"all": "cyberpython:block/" + name}}))
+
+def void(x, y):
+    if (x * 37 + y * 91) % 191 == 0: return (120, 255, 160, 255)
+    if x % 16 == 0 or y % 16 == 0: return (12, 40, 28, 255)
+    return (4, 6 + y // 6, 10 + y // 5, 255)
+
+def rune(x, y):
+    d = math.hypot(x - 15.5, y - 15.5)
+    a = math.atan2(y - 15.5, x - 15.5)
+    if 13.5 < d < 15.5 or 9 < d < 10: return (60, 255, 120, 255)
+    if d < 9 and (abs(x - 15.5) < 1 or (abs(y - 10) < 1 and 10 < x < 22) or abs(x - y) < 1 and x < 16
+                  or abs(x + y - 31) < 1 and x > 15): return (190, 255, 200, 255)
+    if 10 <= d <= 13.5 and int((a + 3.2) * 7) % 3 == 0 and int(d) % 2 == 0: return (40, 200, 90, 255)
+    return CLEAR
+
+def flame(core, mid, edge):
+    def px(x, y):
+        up = 1 - y / 31
+        half = 15 * (1 - up) ** 0.7 + 1
+        cx = 15.5 + math.sin(y * 0.55) * 4 * up
+        d = abs(x - cx) / half
+        if d > 1 or (up > 0.55 and (x * 7 + y * 3) % 5 == 0): return CLEAR
+        return (core if d < 0.3 else mid if d < 0.65 else edge) + (255,)
+    return px
+
+def slash_px(x, y):
+    outer = math.hypot(x - 15.5, y - 17)
+    inner = math.hypot(x - 15.5, y - 23)
+    if outer > 15 or inner < 14: return CLEAR
+    return (255, 255, 255, 255) if outer > 12.5 else (90, 255, 140, 255) if outer > 9 else (30, 170, 80, 255)
+
+def boom_px(x, y):
+    d = math.hypot(x - 15.5, y - 15.5) + math.sin(math.atan2(y - 15.5, x - 15.5) * 9) * 1.8
+    if d > 15: return CLEAR
+    if d < 5: return (235, 255, 220, 255)
+    if d < 9: return (150, 255, 90, 255)
+    return (40, 200, 50, 255) if (x // 3 + y // 3) % 2 == 0 else (20, 120, 40, 255)
+
+fx("fx_void", void)
+fx("fx_rune", rune)
+fx("fx_red", flame((255, 220, 180), (255, 50, 40), (140, 0, 20)))
+fx("fx_green", flame((230, 255, 220), (60, 255, 90), (0, 130, 60)))
+fx("fx_slash", slash_px)
+fx("fx_boom", boom_px)

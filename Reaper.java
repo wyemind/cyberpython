@@ -34,7 +34,7 @@ public final class Reaper {
     public static final Item SCYTHE = new SwordItem(ToolMaterials.NETHERITE, 35, -3.0f,
             new Item.Settings().group(ItemGroup.COMBAT).fireproof());
 
-    private static class Scene { LivingEntity target; Vec3d start, near, back; float yaw; int t; }
+    private static class Scene { FxEntity stage; LivingEntity target; Vec3d start, near, back; float yaw; int t; }
     private static final Map<UUID, Scene> SCENES = new HashMap<>();
     private static final Map<UUID, Integer> SNAKES_READY = new HashMap<>(), ULT_READY = new HashMap<>();
 
@@ -97,6 +97,9 @@ public final class Reaper {
             s.near = target.getPos().subtract(dir.multiply(1.8 + target.getWidth() / 2));
             s.yaw = (float) Math.toDegrees(Math.atan2(dir.z, dir.x)) - 90;
             SCENES.put(p.getUuid(), s);
+            s.stage = CyberPython.FX.create(p.world);
+            s.stage.stage(p, target.getPos());
+            p.world.spawnEntity(s.stage);
             p.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 4, false, false));
             Cine.play(p, Cine.ULT, p, target, 185);
         }
@@ -110,22 +113,13 @@ public final class Reaper {
         if (!p.isAlive() || s.target.world != w || t > 190) { end(p); return; }
         Vec3d foe = s.target.getPos();
         if (t <= 20) { // притягивается к врагу
-            Vec3d at = s.start.add(s.near.subtract(s.start).multiply(t / 20.0));
-            move(p, at, s.yaw);
-            for (double k = 0; k < 1; k += 0.1)
-                dust(w, at.add(foe.subtract(at).multiply(k)).add(0, 1, 0), 0.2f, 1f, 0.3f);
+            move(p, s.start.add(s.near.subtract(s.start).multiply(t / 20.0)), s.yaw);
         } else if (t <= 75) { // ярость: камера на лицо
             move(p, s.near, s.yaw);
             if (t == 21) sound(p, SoundEvents.ENTITY_RAVAGER_ROAR, 1.2f);
-            for (int i = 0; i < 4; i++) {
-                double a = t * 0.5 + i * Math.PI / 2;
-                dust(w, s.near.add(Math.cos(a) * 0.8, (t + i * 7) % 20 / 10.0, Math.sin(a) * 0.8), 1f, 0.05f, 0.05f);
-            }
             if (t >= 30 && t % 4 == 0) {
                 p.swingHand(Hand.MAIN_HAND, true);
                 hit(p, s.target, 14);
-                particles(w, ParticleTypes.SWEEP_ATTACK, foe.add(0, 1, 0), 3, 0.7);
-                particles(w, ParticleTypes.CRIT, foe.add(0, 1, 0), 15, 0.5);
                 sound(p, SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f + (t % 12) * 0.05f);
             }
         } else if (t <= 92) { // отпрыгивает назад на 12 блоков спиной к врагу
@@ -142,45 +136,28 @@ public final class Reaper {
             }
             double k = (t - 75) / 17.0;
             move(p, s.near.add(s.back.subtract(s.near).multiply(k)).add(0, Math.sin(k * Math.PI) * 2.5, 0), s.yaw);
-        } else { // лицо с горящим глазом, за спиной спускается НЛО
+        } else { // за спиной спускается НЛО
             move(p, s.back, s.yaw);
-            if (t < 150) {
-                Vec3d look = Vec3d.fromPolar(0, s.yaw);
-                Vec3d eye = s.back.add(0, p.getStandingEyeHeight() + 0.05, 0).add(look.multiply(0.35))
-                        .add(new Vec3d(-look.z, 0, look.x).multiply(0.13));
-                dust(w, eye, 0.1f, 1f, 0.1f);
-                particles(w, ParticleTypes.HAPPY_VILLAGER, eye.add(0, 0.12, 0), 1, 0.04);
-            }
             if (t == 115) {
                 FxEntity ufo = CyberPython.FX.create(w);
                 ufo.start(p, s.target, foe.add(0, 20, 0), true);
                 w.spawnEntity(ufo);
                 sound(p, SoundEvents.BLOCK_BEACON_ACTIVATE, 0.5f);
             }
-            if (t > 150 && t < 170) for (double y = 0; y < 8; y += 0.5) dust(w, foe.add(0, y, 0), 0.3f, 1f, 0.3f);
             if (t == 170) blast(p, foe);
         }
     }
 
     private static void blast(ServerPlayerEntity p, Vec3d at) {
-        ServerWorld w = p.getWorld();
         for (LivingEntity e : Gear.targets(p, new net.minecraft.util.math.Box(at, at).expand(4)))
             if (e.getPos().distanceTo(at) <= 4.5) hit(p, e, 160);
-        for (double y = 0; y < 7; y += 0.35) { // ножка и шляпка гриба
-            double r = y < 4.5 ? 0.9 : 4 * Math.sin((y - 4.5) / 2.5 * Math.PI * 0.8 + 0.5);
-            for (int i = 0; i < 24; i++) {
-                double a = i * Math.PI / 12 + y;
-                dust(w, at.add(Math.cos(a) * r, y, Math.sin(a) * r), 0.15f, 1f, 0.1f);
-            }
-        }
-        particles(w, ParticleTypes.EXPLOSION_EMITTER, at.add(0, 1, 0), 3, 1.5);
-        particles(w, ParticleTypes.SOUL_FIRE_FLAME, at.add(0, 0.5, 0), 150, 2.5);
         sound(p, SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5f);
         sound(p, SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 0.8f);
     }
 
     private static void end(ServerPlayerEntity p) {
-        SCENES.remove(p.getUuid());
+        Scene s = SCENES.remove(p.getUuid());
+        if (s != null && s.stage != null) s.stage.discard();
         p.removeStatusEffect(StatusEffects.RESISTANCE);
     }
     private static void move(ServerPlayerEntity p, Vec3d at, float yaw) {
@@ -193,11 +170,5 @@ public final class Reaper {
     }
     private static void sound(ServerPlayerEntity p, SoundEvent s, float pitch) {
         p.world.playSound(null, p.getX(), p.getY(), p.getZ(), s, p.getSoundCategory(), 2f, pitch);
-    }
-    private static void dust(ServerWorld w, Vec3d at, float r, float g, float b) {
-        particles(w, new DustParticleEffect(new Vec3f(r, g, b), 1.5f), at, 1, 0);
-    }
-    private static void particles(ServerWorld w, ParticleEffect fx, Vec3d at, int n, double spread) {
-        w.spawnParticles(fx, at.x, at.y, at.z, n, spread, spread, spread, 0.02);
     }
 }
