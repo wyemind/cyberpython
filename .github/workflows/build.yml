@@ -7,15 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Разложить файлы по папкам
-        run: |
-          J=src/main/java/cyberpython
-          R=src/main/resources
-          mkdir -p $J/client $R/assets/cyberpython/lang $R/assets/cyberpython/models/item
-          cp CyberPython.java Dialogue.java SnakeEntity.java $J/
-          cp CyberPythonClient.java SnakeRenderer.java $J/client/
-          cp fabric.mod.json $R/
-          cp ru_ru.json $R/assets/cyberpython/lang/
-          cp python_egg.json $R/assets/cyberpython/models/item/
+        run: python3 arrange.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
