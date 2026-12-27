@@ -321,19 +321,6 @@ public class Gear {
             if (dash <= 1 || !p.isAlive()) DASH.remove(id);
             else DASH.put(id, dash - 1);
         }
-
-        if (p.isFallFlying() && p.getEquippedStack(EquipmentSlot.CHEST).isOf(CHEST) && p.age % 2 == 0) { // крылья
-            double r = Math.toRadians(p.getYaw());
-            Vec3d side = new Vec3d(Math.cos(r), 0, Math.sin(r));
-            Vec3d back = p.getPos().add(Math.sin(r) * 0.4, 0.6, -Math.cos(r) * 0.4);
-            double flap = Math.sin(p.age * 0.4) * 0.25;
-            for (int s : new int[]{-1, 1}) for (int i = 1; i <= 8; i++) {
-                Vec3d q = back.add(side.multiply(s * i * 0.28));
-                double top = Math.sin(i / 8.0 * Math.PI) * 0.7 + flap * i / 4.0;
-                dust(w, q.add(0, top, 0), 0.1f, 1f, 0.25f);
-                dust(w, q.add(0, top - 0.5 + i * 0.04, 0), 0.4f, 1f, 0.5f);
-            }
-        }
     }
 
     private static void dust(ServerWorld w, Vec3d p, float r, float g, float b) {

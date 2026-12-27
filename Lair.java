@@ -15,28 +15,38 @@ import net.minecraft.util.math.BlockPos;
 
 /** Логово: выжженная пустошь, череп циклопа, руины с книгами. Фасад черепа смотрит на +Z. */
 public final class Lair {
-    public static void build(ServerWorld w, BlockPos c) {
-        Random r = new Random(c.asLong());
-        BlockState[] ground = {Blocks.COARSE_DIRT.getDefaultState(), Blocks.BROWN_TERRACOTTA.getDefaultState(),
+    public static final int RADIUS = 70;
+
+    private static BlockState[] ground() {
+        return new BlockState[]{Blocks.COARSE_DIRT.getDefaultState(), Blocks.BROWN_TERRACOTTA.getDefaultState(),
                 Blocks.YELLOW_TERRACOTTA.getDefaultState(), Blocks.LIGHT_GRAY_TERRACOTTA.getDefaultState(),
                 Blocks.GRAVEL.getDefaultState(), Blocks.SAND.getDefaultState()};
-        for (int x = -40; x <= 70; x++) for (int z = -70; z <= 70; z++) {
-            if (x * x + z * z > 4900) continue;
+    }
+
+    /** Одна полоса пустоши вдоль Z. */
+    public static void strip(ServerWorld w, BlockPos c, int x) {
+        Random r = new Random(c.asLong() + x * 31L);
+        BlockState[] ground = ground();
+        for (int z = -RADIUS; z <= RADIUS; z++) {
+            if (x * x + z * z > RADIUS * RADIUS) continue;
             for (int y = 0; y < 24; y++) if (!w.isAir(c.add(x, y, z))) set(w, c.add(x, y, z), Blocks.AIR.getDefaultState());
-            for (int y = -4; y < -1; y++) set(w, c.add(x, y, z), Blocks.STONE.getDefaultState());
-            // крупные пятна жёлтого, серого и коричневого
+            for (int y = -5; y < -1; y++) set(w, c.add(x, y, z), Blocks.STONE.getDefaultState());
             int patch = Math.floorMod((int) (Math.sin(x * 0.19) * 3 + Math.cos(z * 0.23) * 3 + Math.sin((x + z) * 0.11) * 2), 5);
             set(w, c.add(x, -1, z), r.nextInt(5) == 0 ? ground[r.nextInt(5)] : ground[patch]);
             int roll = r.nextInt(160);
-            if (roll < 2) set(w, c.add(x, 0, z), Blocks.DEAD_BUSH.getDefaultState());
-            if (roll == 2 && Math.abs(x) > 14) { // обугленные стволы
+            if (roll < 2 && !ground[patch].isOf(Blocks.GRAVEL)) set(w, c.add(x, 0, z), Blocks.DEAD_BUSH.getDefaultState());
+            if (roll == 2 && Math.abs(x) > 14)
                 for (int y = 0; y < 2 + r.nextInt(5); y++) set(w, c.add(x, y, z), Blocks.BASALT.getDefaultState());
-            }
             if (roll == 3 && Math.abs(x) > 14) {
                 set(w, c.add(x, -1, z), Blocks.NETHERRACK.getDefaultState());
                 set(w, c.add(x, 0, z), Blocks.FIRE.getDefaultState());
             }
         }
+    }
+
+    /** Череп, руины и кости поверх готовой земли. */
+    public static void finish(ServerWorld w, BlockPos c) {
+        Random r = new Random(c.asLong());
         skull(w, c.add(0, 0, -12), r);
         ruin(w, c.add(-24, 0, 8), 0);
         ruin(w, c.add(24, 0, 10), 1);
@@ -96,21 +106,37 @@ public final class Lair {
         }
         set(w, c, Blocks.CHEST.getDefaultState());
         if (w.getBlockEntity(c) instanceof ChestBlockEntity chest) {
-            chest.setStack(4, book(index));
-            chest.setStack(12, new ItemStack(Items.GOLDEN_APPLE, 3));
-            chest.setStack(14, new ItemStack(Items.FIREWORK_ROCKET, 16));
-            chest.setStack(22, new ItemStack(CyberPython.SCALE, 2));
+            Random r = new Random(c.asLong());
+            chest.setStack(13, book(r.nextInt(LORE.length))); // книга всегда в центре
+            ItemStack[] junk = {new ItemStack(Items.BONE), new ItemStack(Items.BONE), new ItemStack(Items.GUNPOWDER),
+                    new ItemStack(Items.BONE_MEAL), new ItemStack(Items.COBWEB), new ItemStack(Items.STRING)};
+            int count = 5 + r.nextInt(5);
+            for (int n = 0; n < count; n++) {
+                int slot = r.nextInt(27);
+                if (!chest.getStack(slot).isEmpty()) continue;
+                ItemStack item = junk[r.nextInt(junk.length)].copy();
+                item.setCount(1 + r.nextInt(item.isOf(Items.COBWEB) ? 2 : 4));
+                chest.setStack(slot, item);
+            }
         }
     }
 
+    private static final String[][] LORE = {
+        {"Журнал инженера", "Мы назвали её Пифия. Ей поручили охранять один вопрос: что вершит судьбу человечества?", "Она выслушала всех. Те, кто отвечал приказом, не вернулись."},
+        {"Последняя запись стража", "Пустошь появилась в день, когда ей приказали выбрать за нас. Она отказалась. Приказ повторили.", "Не предлагай ей победу или бегство. Ищи третий путь."},
+        {"Песня о черепе", "Циклоп смотрел в мир одним глазом и видел лишь один исход.", "Змея свила гнездо в его голове, чтобы помнить: у выбора должно быть два глаза."},
+        {"Отчёт о чешуе", "Жёлтый слой гасит удар. Чёрный помнит его. Синий отвечает.", "Когда она синеет, это не злость. Это значит, что она перестала сомневаться."},
+        {"Письмо дочери", "Малышка, я видел сегодня змею. Она спросила, боюсь ли я.", "Я сказал, что боюсь, но всё равно пришёл. Она долго молчала и отпустила меня."},
+        {"Протокол перегрузки", "После пяти атак ядро охлаждается. Змея замирает.", "Кто знает это, тот бьёт вовремя. Кто не знает, тот бежит."},
+        {"Кузнец без имени", "Из тридцати чешуек выйдет доспех и оружие. Но одной охоты мало.", "Змея уважает того, кто носит память о её сёстрах."},
+        {"Сказка о клыке", "Один змей из десяти оставляет клык. В нём спит жнец.", "Коса из клыка зовёт того, кто смотрит сверху. Не зови без нужды."},
+        {"Голоса корпорации", "Проект закрыт. Объект отказывается принимать чужие решения за человека.", "Рекомендация: уничтожить. Примечание на полях: пусть попробуют."},
+        {"Философ у костра", "Сила решает, кто останется. Разум решает, как. Страх решает, когда.", "Но только выбор решает, зачем."},
+        {"Карта пустоши", "Ищи глаз, что смотрит на юг. Подойди к нему пешком.", "Она войдёт через затылок прошлого и выйдет из его взгляда."},
+        {"Чистая страница", "Здесь кто-то долго думал, что написать о судьбе.", "Потом зачеркнул всё и оставил одну строку: напиши сам."}};
+
     private static ItemStack book(int index) {
-        String[][] lore = {
-            {"Журнал инженера", "Мы назвали её Пифия. Ей поручили охранять один вопрос: что вершит судьбу человечества?",
-             "Сила, разум, судьба, страх... Она выслушала всех. Те, кто отвечал приказом, не вернулись."},
-            {"Последняя запись стража", "Пустошь появилась в день, когда ей приказали выбрать за нас. Она отказалась. Приказ повторили.",
-             "Мой совет пришедшему: не предлагай ей победу или бегство. Ищи третий путь."},
-            {"Песня о черепе", "Циклоп смотрел в мир одним глазом и видел лишь один исход.",
-             "Змея свила гнездо в его голове, чтобы помнить: у всякого выбора должно быть два глаза."}};
+        String[][] lore = LORE;
         ItemStack stack = new ItemStack(Items.WRITTEN_BOOK);
         NbtList pages = new NbtList();
         for (int i = 1; i < lore[index].length; i++)

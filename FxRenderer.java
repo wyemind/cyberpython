@@ -91,16 +91,21 @@ public class FxRenderer extends EntityRenderer<FxEntity> {
         BlockState dark = Skins.VOID.getDefaultState(), rune = Skins.RUNE.getDefaultState(),
                 red = Skins.RED.getDefaultState(), green = Skins.GREEN.getDefaultState(),
                 slash = Skins.SLASH.getDefaultState(), boom = Skins.BOOM.getDefaultState();
-        // фон: тёмный купол с письменами
-        for (int i = 0; i < 28; i++) for (int row = 0; row < 4; row++) {
-            double radius = 24 - row * row * 1.2;
+        // фон: сплошная сфера с запасом по радиусу, панели заходят друг на друга
+        final float radius = 48;
+        final int around = 24;
+        for (int lat = -30; lat <= 75; lat += 15) for (int i = 0; i < around; i++) {
+            float ring = (float) (2 * Math.PI * radius * Math.cos(Math.toRadians(Math.max(0, Math.abs(lat) - 8))) / around);
+            float far = radius + (i % 2) * 0.06f + (Math.floorMod(lat / 15, 2)) * 0.12f;
             m.push();
-            m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(i * 360f / 28));
-            Boxes.cube(m, v, GLOW, dark, new Vec3d(0, 3 + row * 6, radius), radius * 0.23f > 0 ? (float) radius * 0.23f : 1f, 6.2f, 0.1f);
-            if ((i + row) % 3 == 0) Boxes.cube(m, v, GLOW, rune,
-                    new Vec3d(0, 3 + row * 6 + Math.sin(t * 0.05 + i) * 0.6, radius - 0.3), 2.4f, 2.4f, 0.05f);
+            m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(i * 360f / around));
+            m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(-lat));
+            Boxes.cube(m, v, GLOW, dark, new Vec3d(0, 0, far), ring * 1.2f, radius * 0.31f, 0.1f);
+            if (lat >= 0 && lat <= 45 && (i * 5 + lat / 15) % 7 == 0)
+                Boxes.cube(m, v, GLOW, rune, new Vec3d(0, Math.sin(t * 0.05 + i) * 0.8, radius - 1), 4f, 4f, 0.05f);
             m.pop();
         }
+        Boxes.cube(m, v, GLOW, dark, new Vec3d(0, radius * 0.98, 0), radius * 0.6f, 0.1f, radius * 0.6f); // крышка
         // круг рун под ногами
         for (int i = 0; i < 16; i++) {
             m.push();

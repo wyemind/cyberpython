@@ -96,6 +96,10 @@ public final class CineCamera {
             wantPos = at.add(Math.cos(a) * r, shot == Cine.INTRO ? 1.5 + t * 0.03 : 4, Math.sin(a) * r);
             wantLook = at.add(0, 2.2, 0);
         }
+        if (shot == Cine.ULT && foe != null) { // камера не уходит далеко от боя и под купол
+            Vec3d center = lerped(foe, delta), off = wantPos.subtract(center);
+            if (off.length() > 22) wantPos = center.add(off.normalize().multiply(22));
+        }
         if (shot != Cine.EMERGE) { // не проваливаемся в стены
             HitResult hit = c.world.raycast(new RaycastContext(wantLook, wantPos, RaycastContext.ShapeType.COLLIDER,
                     RaycastContext.FluidHandling.NONE, s));

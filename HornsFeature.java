@@ -122,6 +122,7 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
                     ModelTransformation.Mode.NONE, false, m, v, p.world, light, OverlayTexture.DEFAULT_UV, p.getId());
             m.pop();
         }
+        if (p.isFallFlying() && p.getEquippedStack(EquipmentSlot.CHEST).isOf(Gear.CHEST)) wings(m, v, model, progress);
         if (p.getMainHandStack().isOf(Gear.DAGGERS) && p.getOffHandStack().isEmpty()) {
             m.push();
             boolean right = p.getMainArm() == Arm.RIGHT;
@@ -134,6 +135,33 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
                     right, m, v, p.world, light, OverlayTexture.DEFAULT_UV, p.getId());
             m.pop();
         }
+    }
+
+    /** Крылья ангела, закреплённые на спине: двигаются вместе с игроком. */
+    private void wings(MatrixStack m, VertexConsumerProvider v, PlayerEntityModel<AbstractClientPlayerEntity> model, float time) {
+        BlockState feather = Blocks.LIME_CONCRETE.getDefaultState(), light = Blocks.SEA_LANTERN.getDefaultState(),
+                bone = Blocks.GREEN_CONCRETE.getDefaultState();
+        float flap = (float) Math.sin(time * 0.25) * 16;
+        m.push();
+        model.body.rotate(m);
+        for (int s : new int[]{-1, 1}) {
+            m.push();
+            m.translate(s * 0.12, 0.18, 0.2);
+            m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-s * (14 + flap)));
+            Vec3d root = Vec3d.ZERO, elbow = new Vec3d(s * 0.8, -0.45, 0.03), tip = new Vec3d(s * 1.9, -0.2, 0.06);
+            Boxes.link(m, v, GLOW, bone, root, elbow, 0.12f, 0.12f);
+            Boxes.link(m, v, GLOW, bone, elbow, tip, 0.09f, 0.09f);
+            for (int i = 0; i <= 12; i++) { // два слоя перьев
+                double k = i / 12.0;
+                Vec3d base = k < 0.45 ? root.add(elbow.multiply(k / 0.45)) : elbow.add(tip.subtract(elbow).multiply((k - 0.45) / 0.55));
+                double len = 0.55 + Math.sin(k * Math.PI * 0.85) * 0.75;
+                Vec3d end = base.add(s * (0.05 + k * 0.55), len, 0.02);
+                Boxes.link(m, v, GLOW, feather, base.add(0, 0, i % 2 * 0.012), end, 0.17f, 0.025f);
+                Boxes.link(m, v, GLOW, light, base.add(0, 0, 0.035), base.add(s * k * 0.2, len * 0.45, 0.035), 0.19f, 0.025f);
+            }
+            m.pop();
+        }
+        m.pop();
     }
 
     private void pauldron(MatrixStack m, VertexConsumerProvider v, int light, ModelPart arm, int s) {
