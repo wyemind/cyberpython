@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "cyberpython",
+  "version": "0.1.0",
+  "name": "Cyber Python",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["cyberpython.CyberPython"],
+    "client": ["cyberpython.client.CyberPythonClient"]
+  },
+  "depends": { "fabricloader": ">=0.14", "fabric": "*", "minecraft": "1.18.2", "java": ">=17" }
+}
