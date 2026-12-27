@@ -32,6 +32,7 @@ public class CyberPython implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        Gear.register();
         FabricDefaultAttributeRegistry.register(DRONE, DroneEntity.attributes());
         Registry.register(Registry.ITEM, new Identifier("cyberpython", "scale"), SCALE);
         FabricDefaultAttributeRegistry.register(SNAKE, SnakeEntity.attributes());
@@ -56,7 +57,8 @@ public class CyberPython implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(ABILITY, (server, player, handler, buf, sender) -> {
             int id = buf.readInt();
             server.execute(() -> {
-                if (player.getVehicle() instanceof SnakeEntity s) s.riderAbility(player, id);
+                if (id >= 10) Gear.key(player, id);
+                else if (player.getVehicle() instanceof SnakeEntity s) s.riderAbility(player, id);
             });
         });
     }

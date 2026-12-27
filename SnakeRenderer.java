@@ -34,11 +34,21 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
         m.push();
         m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-yaw));
         Vec3d[] pts = new Vec3d[N];
-        for (int i = 0; i < N; i++) pts[i] = point(state, i, t);
+        float since = t - e.stateStart;
+        float blend = MathHelper.clamp(since / 25f, 0, 1);
+        for (int i = 0; i < N; i++) {
+            Vec3d from = point(e.prevState, i, t);
+            pts[i] = from.add(point(state, i, t).subtract(from).multiply(blend));
+        }
+        float broken = e.deathTime == 0 ? 0 : e.deathTime + delta;
 
         float progress = MathHelper.clamp((t - e.stateStart) / 100f, 0, 1);
         for (int i = 0; i < N - 1; i++) {
             float w = i < 24 ? 1.15f : 1.15f - (i - 24) * 0.07f;
+            float gone = broken - (N - 1 - i) * 4; // сколько тиков часть уже отвалилась
+            if (broken > 0 && gone > 20) continue;
+            m.push();
+            if (broken > 0 && gone > 0) m.translate((i % 2 == 0 ? 1 : -1) * gone * 0.06, -gone * gone * 0.006, 0);
             Boxes.link(m, v, light, BLACK, pts[i], pts[i + 1], w, w * 0.85f);
             BlockState spot = color(e, i, progress, t);
             int glow = state == SnakeEntity.SHIFT || state == SnakeEntity.STUN && (int) t % 6 < 3 ? GLOW : light;
@@ -50,10 +60,11 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
                     w * 1.06f, w * 0.4f);
             if (i % 5 == 2) Boxes.link(m, v, glow, spot, pts[i].add(d.multiply(0.3)).add(0, 0.2, 0), pts[i + 1].add(0, 0.2, 0),
                     w * 0.9f, w * 0.5f);
+            m.pop();
         }
 
         Vec3d forward = state == SnakeEntity.WHEEL ? pts[0].subtract(pts[1]) : new Vec3d(0, 0, 1);
-        head(e, m, v, light, pts[0], forward, progress, t);
+        if (broken < N * 4) head(e, m, v, light, pts[0], forward, progress, t);
 
         if (state == SnakeEntity.WHEEL) for (int i = 1; i < N; i += 2) {
             for (int side : new int[]{-1, 1}) spike(m, v, light, pts[i].add(side * 1.0, 0, 0), 0, -side * 90);
@@ -61,7 +72,13 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
             Vec3d out = pts[i].subtract(0, 3, 0).normalize();
             spike(m, v, light, pts[i].add(out), a, 0);
         }
-        if (state == SnakeEntity.TOWER) tower(e, m, v, light, t);
+        if (state == SnakeEntity.TOWER) { // части башни падают с неба
+            float fall = 1 - MathHelper.clamp(since / 30f, 0, 1);
+            m.push();
+            m.translate(0, fall * fall * 14, 0);
+            tower(e, m, v, light, t);
+            m.pop();
+        }
         m.pop();
 
         BlockPos end = e.beamEnd();
@@ -124,6 +141,8 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
         m.push();
         m.translate(at.x, at.y, at.z);
         m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion((float) Math.toDegrees(Math.atan2(forward.x, forward.z))));
+        m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(MathHelper.sin(t * 0.07f) * 10)); // голова покачивается
+        m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(MathHelper.sin(t * 0.11f) * 6));
         Boxes.cube(m, v, light, BLACK, new Vec3d(0, 0, 0.3), 1.5f, 0.8f, 1.1f);      // череп
         Boxes.cube(m, v, light, BLACK, new Vec3d(0, -0.05, 1.3), 1.05f, 0.6f, 1.0f); // морда
         Boxes.cube(m, v, light, BLACK, new Vec3d(0, -0.1, 2.0), 0.65f, 0.45f, 0.5f); // нос

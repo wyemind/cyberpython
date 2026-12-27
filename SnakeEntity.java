@@ -2,6 +2,7 @@ package cyberpython;
 
 import java.util.*;
 import net.minecraft.entity.*;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.attribute.DefaultAttributeContainer;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.boss.BossBar;
@@ -35,7 +36,7 @@ public class SnakeEntity extends HostileEntity {
     public static final int IDLE = 0, CUTSCENE = 1, TALK = 2, WALK = 3, LASER = 4, SPIN = 5, BITE = 6,
             MINES = 7, STUN = 8, RAIN = 9, TOWER = 10, WHEEL = 11, DRONES = 12, TAMED = 13, SHIFT = 14;
     private static final TrackedData<BlockPos> BEAM = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
-    public int stateStart;
+    public int stateStart, prevState, shownState;
     private int beamTicks;
     private int[] order;
     private static final TrackedData<Integer> STATE = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -75,7 +76,11 @@ public class SnakeEntity extends HostileEntity {
     public BlockPos beamEnd() { return dataTracker.get(BEAM); }
     @Override public void onTrackedDataSet(TrackedData<?> data) {
         super.onTrackedDataSet(data);
-        if (STATE.equals(data)) stateStart = age;
+        if (STATE.equals(data)) {
+            stateStart = age;
+            prevState = shownState;
+            shownState = state();
+        }
     }
     public int state() { return dataTracker.get(STATE); }
     public boolean blue() { return dataTracker.get(BLUE); }
@@ -271,8 +276,11 @@ public class SnakeEntity extends HostileEntity {
         time = 0;
         if (++step <= 5) ask(p);
         else if (mistake) fight(p, "Ошибочный ответ. Протокол уничтожения.");
+        else if (!Gear.fullArmor(p)) fight(p, "Слова верны, но на тебе нет следов моих соратников. Докажи силу!");
+        else if (TamedState.has(p.getServer(), p.getUuid())) fight(p, "От тебя пахнет другой змеёй. Двоих не будет.");
         else {
             owner = p.getUuid();
+            TamedState.set(p.getServer(), owner, true);
             setState(TAMED);
             setHealth(getMaxHealth());
             p.sendMessage(new LiteralText("[Питон] Третий путь... Я выбираю идти с тобой.")
@@ -304,9 +312,31 @@ public class SnakeEntity extends HostileEntity {
         return hurt;
     }
 
-    @Override protected void dropLoot(DamageSource source, boolean byPlayer) {
-        super.dropLoot(source, byPlayer);
-        dropStack(new ItemStack(CyberPython.SCALE, 32 + random.nextInt(9)));
+    // смерть: змея разбирается с хвоста, с каждой части падает чешуйка
+    @Override protected void updatePostDeath() {
+        deathTime++;
+        if (world.isClient) return;
+        if (deathTime % 4 == 0 && deathTime <= 144) {
+            double k = deathTime / 144.0;
+            Vec3d at = tail().add(getPos().add(0, 2, 0).subtract(tail()).multiply(k));
+            ItemEntity item = new ItemEntity(world, at.x, at.y, at.z, new ItemStack(CyberPython.SCALE));
+            item.setInvulnerable(true);
+            world.spawnEntity(item);
+            particles(ParticleTypes.EXPLOSION, at, 2, 0.4);
+            particles(ParticleTypes.ELECTRIC_SPARK, at, 25, 0.7);
+            playSound(SoundEvents.ITEM_ARMOR_EQUIP_NETHERITE, 2, 0.6f);
+        }
+        if (deathTime >= 165) remove(Entity.RemovalReason.KILLED);
+    }
+
+    @Override public void onDeath(DamageSource source) {
+        super.onDeath(source);
+        if (!world.isClient) {
+            mines.clear();
+            bar.setPercent(0);
+            dataTracker.set(BEAM, BlockPos.ORIGIN);
+            if (owner != null) TamedState.set(((ServerWorld) world).getServer(), owner, false);
+        }
     }
 
     // ---------- езда ----------
