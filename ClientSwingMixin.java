@@ -19,7 +19,7 @@ public class ClientSwingMixin {
         ClientPlayerEntity self = (ClientPlayerEntity) (Object) this;
         boolean daggers = self.getMainHandStack().isOf(Gear.DAGGERS);
         if (hand == Hand.MAIN_HAND && (daggers || self.getMainHandStack().isOf(Gear.AXE))
-                && MinecraftClient.getInstance().options.keyAttack.isPressed()) {
+                && MinecraftClient.getInstance().options.attackKey.isPressed()) {
             var buf = PacketByteBufs.create();
             buf.writeInt(12);
             ClientPlayNetworking.send(CyberPython.ABILITY, buf);
