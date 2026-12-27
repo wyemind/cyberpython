@@ -30,8 +30,14 @@ public class CyberPython implements ModInitializer {
                     .dimensions(EntityDimensions.fixed(0.9f, 0.6f)).fireImmune().build());
     public static final Item SCALE = new Item(new Item.Settings().group(ItemGroup.MISC));
 
+    public static final EntityType<DaggerEntity> DAGGER = Registry.register(Registry.ENTITY_TYPE,
+            new Identifier("cyberpython", "thrown_dagger"),
+            FabricEntityTypeBuilder.create(SpawnGroup.MISC, DaggerEntity::new)
+                    .dimensions(EntityDimensions.fixed(0.6f, 0.6f)).trackedUpdateRate(1).build());
+
     @Override
     public void onInitialize() {
+        FabricDefaultAttributeRegistry.register(DAGGER, DaggerEntity.attributes());
         Gear.register();
         Skins.register();
         FabricDefaultAttributeRegistry.register(DRONE, DroneEntity.attributes());

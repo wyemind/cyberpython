@@ -19,6 +19,16 @@ public class BipedPoseMixin {
 
     @Inject(method = "setAngles(Lnet/minecraft/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void cyberpython$twoHands(LivingEntity e, float a, float b, float c, float d, float f, CallbackInfo ci) {
+        float p = e.handSwingProgress;
+        if (e.getMainHandStack().isOf(Gear.DAGGERS) && p > 0) { // рубящий взмах нужной рукой
+            boolean right = e.preferredHand == net.minecraft.util.Hand.MAIN_HAND;
+            ModelPart arm = right ? rightArm : leftArm;
+            float s = right ? 1 : -1;
+            arm.pitch = p < 0.3f ? -2.4f * (p / 0.3f) : -2.4f + 2.2f * (p - 0.3f) / 0.7f;
+            arm.yaw = s * (0.5f - 1.3f * p);
+            arm.roll = 0;
+            return;
+        }
         if (!e.getMainHandStack().isOf(Gear.AXE)) return;
         if (Gear.CLIENT_SPIN.containsKey(e.getId())) { // руки вытянуты вперёд
             rightArm.pitch = -1.55f;
@@ -28,12 +38,16 @@ public class BipedPoseMixin {
             rightArm.roll = leftArm.roll = 0;
             return;
         }
-        float swing = (float) Math.sin(e.handSwingProgress * Math.PI);
-        rightArm.pitch = -0.85f - swing * 0.9f;
-        rightArm.yaw = -0.75f;
-        rightArm.roll = 0;
-        leftArm.pitch = -0.65f - swing * 0.9f;
-        leftArm.yaw = 0.35f;
-        leftArm.roll = 0;
+        if (p > 0) { // замах над головой и удар
+            rightArm.pitch = leftArm.pitch = Gear.chopArm(p);
+            rightArm.yaw = -0.4f;
+            leftArm.yaw = 0.4f;
+        } else {
+            rightArm.pitch = -0.85f;
+            rightArm.yaw = -0.75f;
+            leftArm.pitch = -0.65f;
+            leftArm.yaw = 0.35f;
+        }
+        rightArm.roll = leftArm.roll = 0;
     }
 }

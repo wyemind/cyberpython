@@ -22,8 +22,8 @@ import net.minecraft.util.math.Vec3f;
 /** Объёмные части киберкостюма и второй кинжал. В модели игрока вверх это -Y, назад +Z. */
 public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, PlayerEntityModel<AbstractClientPlayerEntity>> {
     private static final int GLOW = 15728880;
-    private static final BlockState BLACK = Blocks.BLACK_CONCRETE.getDefaultState(),
-            PLATE = Blocks.NETHERITE_BLOCK.getDefaultState(), GREEN = Blocks.LIME_CONCRETE.getDefaultState(),
+    private static final BlockState BLACK = cyberpython.Skins.BLACK.getDefaultState(),
+            PLATE = cyberpython.Skins.METAL.getDefaultState(), GREEN = Blocks.LIME_CONCRETE.getDefaultState(),
             DARKGREEN = Blocks.GREEN_CONCRETE.getDefaultState(), LAMP = Blocks.SEA_LANTERN.getDefaultState();
 
     public HornsFeature(FeatureRendererContext<AbstractClientPlayerEntity, PlayerEntityModel<AbstractClientPlayerEntity>> c) {
@@ -62,6 +62,14 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
                 Boxes.link(m, v, GLOW, DARKGREEN, new Vec3d(s * 0.22, 0.06, -0.23), new Vec3d(s * 0.06, 0.22, -0.23), 0.04f, 0.03f);
             box(m, v, light, BLACK, 0, 0.45, -0.15, 0.34f, 0.18f, 0.08f);
             box(m, v, light, PLATE, 0, 0.3, 0.2, 0.4f, 0.45f, 0.14f);         // ранец
+            box(m, v, light, PLATE, 0, 0.01, 0, 0.58f, 0.07f, 0.36f);         // ворот
+            for (int i = 0; i < 3; i++) {                                     // пластины пресса и рёбра
+                box(m, v, light, PLATE, 0, 0.4 + i * 0.09, -0.19, 0.26f - i * 0.03f, 0.07f, 0.06f);
+                for (int s : new int[]{-1, 1}) {
+                    box(m, v, light, BLACK, s * 0.21, 0.4 + i * 0.09, -0.15, 0.12f, 0.05f, 0.08f);
+                    box(m, v, GLOW, GREEN, s * 0.12, 0.14 + i * 0.12, 0.285, 0.05f, 0.08f, 0.02f);
+                }
+            }
             box(m, v, GLOW, GREEN, 0, 0.3, 0.28, 0.06f, 0.36f, 0.03f);
             m.pop();
             pauldron(m, v, light, model.rightArm, -1);
@@ -78,6 +86,8 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
                 leg.rotate(m);
                 box(m, v, light, PLATE, 0, 0.33, -0.16, 0.22f, 0.18f, 0.08f); // наколенник
                 box(m, v, GLOW, GREEN, 0, 0.33, -0.205, 0.1f, 0.04f, 0.02f);
+                box(m, v, light, BLACK, 0, 0.14, -0.02, 0.29f, 0.2f, 0.29f);  // набедренник
+                box(m, v, light, PLATE, 0, 0.49, -0.04, 0.27f, 0.14f, 0.28f); // голень
                 m.pop();
             }
         }
@@ -96,10 +106,14 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
             if (Gear.CLIENT_SPIN.containsKey(p.getId())) {
                 m.translate(0, 0.35, -1.15);
                 m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(-90));
+            } else if (p.getHandSwingProgress(tickDelta) > 0) {
+                float s = p.getHandSwingProgress(tickDelta), arm = Gear.chopArm(s);
+                m.translate(0, 0.15 + Math.cos(arm) * 0.55, Math.sin(arm) * 0.55);
+                m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(Gear.chopAxe(s)));
+                m.translate(0, 0.6, 0);
+                m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-90));
             } else {
-                float swing = (float) Math.sin(p.getHandSwingProgress(tickDelta) * Math.PI);
-                m.translate(-0.36, 0.07, -0.34 - swing * 0.3);
-                m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(swing * 50));
+                m.translate(-0.36, 0.07, -0.34);
                 m.multiply(Vec3f.POSITIVE_Z.getDegreesQuaternion(131));
                 m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(180));
             }
@@ -129,6 +143,10 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
         box(m, v, light, BLACK, s * 0.16, 0.04, 0, 0.3f, 0.1f, 0.32f);
         box(m, v, GLOW, GREEN, s * 0.1, -0.21, 0, 0.28f, 0.03f, 0.08f);
         Boxes.link(m, v, light, BLACK, new Vec3d(s * 0.2, -0.16, 0), new Vec3d(s * 0.38, -0.34, 0.06), 0.08f, 0.14f);
+        box(m, v, light, PLATE, s * 0.19, -0.02, 0, 0.26f, 0.09f, 0.4f);      // второй слой наплечника
+        box(m, v, GLOW, GREEN, s * 0.28, -0.07, 0, 0.04f, 0.03f, 0.34f);
+        box(m, v, light, BLACK, s * 0.06, 0.25, 0, 0.29f, 0.12f, 0.29f);
+        box(m, v, light, PLATE, s * 0.07, 0.6, 0, 0.29f, 0.07f, 0.29f);       // перчатка
         box(m, v, light, PLATE, s * 0.07, 0.45, 0, 0.3f, 0.24f, 0.3f);        // наруч
         box(m, v, GLOW, GREEN, s * 0.23, 0.45, 0, 0.02f, 0.18f, 0.06f);
         m.pop();

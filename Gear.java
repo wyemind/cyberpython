@@ -58,7 +58,7 @@ public class Gear {
     public static final Item LEGS = new ArmorItem(CYBER, EquipmentSlot.LEGS, settings());
     public static final Item BOOTS = new ArmorItem(CYBER, EquipmentSlot.FEET, settings());
 
-    public static final Item AXE = new SwordItem(ToolMaterials.NETHERITE, 7, -3.0f, settings()) {
+    public static final Item AXE = new SwordItem(ToolMaterials.NETHERITE, 27, -3.0f, settings()) {
         @Override public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
             ItemStack stack = user.getStackInHand(hand);
             if (user.getItemCooldownManager().isCoolingDown(this) || SPINS.containsKey(user.getUuid()))
@@ -73,29 +73,85 @@ public class Gear {
     };
 
     // ЛКМ: левый кинжал (яд), ПКМ по цели: правый (огонь)
-    public static final Item DAGGERS = new SwordItem(ToolMaterials.NETHERITE, 3, -1.8f, settings()) {
+    public static final Item DAGGERS = new SwordItem(ToolMaterials.NETHERITE, 13, -1.4f, settings()) {
         @Override public boolean postHit(ItemStack stack, LivingEntity target, LivingEntity attacker) {
             if (!attacker.world.isClient) POISON.put(target, 200);
             return super.postHit(stack, target, attacker);
         }
-        // ПКМ всегда бьёт левой рукой
+        // ПКМ: правый кинжал (огонь), бьёт по дуге даже без цели
         @Override public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-            if (world.isClient) user.swingHand(Hand.OFF_HAND);
+            strikeRight(user);
             return TypedActionResult.consume(user.getStackInHand(hand));
         }
         @Override public net.minecraft.util.ActionResult useOnEntity(ItemStack stack, PlayerEntity user,
                                                                      LivingEntity target, Hand hand) {
-            if (user.world.isClient) user.swingHand(Hand.OFF_HAND);
-            else if (!user.getItemCooldownManager().isCoolingDown(this)) {
-                user.getItemCooldownManager().set(this, 12);
-                target.damage(DamageSource.player(user), 9);
-                target.setOnFireFor(5);
-                spawn((ServerWorld) user.world, ParticleTypes.FLAME,
-                        target.getPos().add(0, target.getHeight() / 2, 0), 20, 0.3);
-            }
+            strikeRight(user);
             return net.minecraft.util.ActionResult.CONSUME;
         }
     };
+
+    private static void strikeRight(PlayerEntity user) {
+        if (user.getItemCooldownManager().isCoolingDown(DAGGERS)) return;
+        user.getItemCooldownManager().set(DAGGERS, 10);
+        if (user.world.isClient) user.swingHand(Hand.OFF_HAND); // миксин переводит в правую
+        else for (LivingEntity e : cone(user, 5)) {
+            e.timeUntilRegen = 0;
+            e.damage(DamageSource.player(user), 18);
+            e.setOnFireFor(5);
+            spawn((ServerWorld) user.world, ParticleTypes.FLAME, e.getPos().add(0, e.getHeight() / 2, 0), 20, 0.3);
+        }
+    }
+
+    public static List<LivingEntity> targets(PlayerEntity user, net.minecraft.util.math.Box box) {
+        return user.world.getEntitiesByClass(LivingEntity.class, box, e -> e != user && e.isAlive()
+                && !(e instanceof DaggerEntity) && !(e instanceof SnakeEntity s && s.state() == SnakeEntity.TAMED));
+    }
+    private static List<LivingEntity> cone(PlayerEntity user, double range) {
+        Vec3d eye = user.getEyePos(), look = user.getRotationVector();
+        List<LivingEntity> out = targets(user, user.getBoundingBox().expand(range + 1));
+        out.removeIf(e -> {
+            net.minecraft.util.math.Box b = e.getBoundingBox();
+            Vec3d near = new Vec3d(Math.max(b.minX, Math.min(eye.x, b.maxX)),
+                    Math.max(b.minY, Math.min(eye.y, b.maxY)), Math.max(b.minZ, Math.min(eye.z, b.maxZ)));
+            Vec3d d = near.subtract(eye), center = b.getCenter().subtract(eye).normalize();
+            return d.length() > range || (d.length() > 1.5 && center.dotProduct(look) < 0.45);
+        });
+        return out;
+    }
+    public static void poison(LivingEntity e) { POISON.put(e, 200); }
+
+    private static final Map<UUID, Integer> NEXT_SWING = new HashMap<>();
+    private static void sweep(ServerPlayerEntity p) {
+        boolean axe = p.getMainHandStack().isOf(AXE);
+        if (!axe && !p.getMainHandStack().isOf(DAGGERS)) return;
+        if (p.age < NEXT_SWING.getOrDefault(p.getUuid(), 0) && NEXT_SWING.get(p.getUuid()) - p.age < 40) return;
+        NEXT_SWING.put(p.getUuid(), p.age + (axe ? 18 : 7));
+        double range = axe ? 7 : 5;
+        for (LivingEntity e : cone(p, range)) {
+            e.damage(DamageSource.player(p), axe ? 32 : 18);
+            if (!axe) poison(e);
+        }
+        Vec3d look = p.getRotationVector(), side = new Vec3d(-look.z, 0, look.x).normalize();
+        for (int i = -6; i <= 6; i++) { // след удара дугой
+            double k = i / 6.0;
+            Vec3d q = p.getEyePos().add(look.multiply((axe ? 3.5 : 2.2) * (1 - k * k * 0.35)))
+                    .add(side.multiply(k * (axe ? 3 : 1.6))).add(0, -0.5 - k * 0.4, 0);
+            if (axe) dust(p.getWorld(), q, 0.2f, 1f, 0.3f); else dust(p.getWorld(), q, 0.2f, 0.5f, 1f);
+            if (i % 3 == 0) spawn(p.getWorld(), ParticleTypes.SWEEP_ATTACK, q, 1, 0);
+        }
+        p.world.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP,
+                p.getSoundCategory(), 1.3f, axe ? 0.6f : 1.5f);
+    }
+
+    private static float mix(float a, float b, float t) { return a + (b - a) * t; }
+    public static float chopArm(float p) {
+        return p < 0.4f ? mix(-1.2f, -2.9f, p / 0.4f) : p < 0.65f ? mix(-2.9f, -0.4f, (p - 0.4f) / 0.25f)
+                : mix(-0.4f, -0.9f, (p - 0.65f) / 0.35f);
+    }
+    public static float chopAxe(float p) {
+        return p < 0.4f ? mix(180, 125, p / 0.4f) : p < 0.65f ? mix(125, 300, (p - 0.4f) / 0.25f)
+                : mix(300, 250, (p - 0.65f) / 0.35f);
+    }
 
     public static final Map<Integer, Integer> CLIENT_SPIN = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -153,7 +209,17 @@ public class Gear {
             }
             p.sendMessage(new LiteralText("Ускорения: " + Math.max(0, charges - 1) + "/10"), true);
         }
-        if (id == 11 && p.getMainHandStack().isOf(DAGGERS) && !DASH.containsKey(p.getUuid())) {
+        if (id == 12) sweep(p);
+        if (id == 14 && p.getMainHandStack().isOf(DAGGERS) && !p.getItemCooldownManager().isCoolingDown(DAGGERS)) {
+            p.getItemCooldownManager().set(DAGGERS, 60);
+            for (boolean left : new boolean[]{true, false}) {
+                DaggerEntity d = CyberPython.DAGGER.create(p.world);
+                d.launch(p, left);
+                p.world.spawnEntity(d);
+            }
+            p.swingHand(Hand.MAIN_HAND, true);
+        }
+        if (id == 11 && p.getEquippedStack(EquipmentSlot.LEGS).isOf(LEGS) && !DASH.containsKey(p.getUuid())) {
             DASH.put(p.getUuid(), 1200);
             LANDED.remove(p.getUuid());
             p.addVelocity(0, 1.3, 0);
@@ -174,6 +240,19 @@ public class Gear {
             boots.getNbt().putInt("Charges", Math.min(10, boots.getNbt().getInt("Charges") + 1));
         }
 
+        StatusEffectInstance hp = p.getStatusEffect(StatusEffects.HEALTH_BOOST);
+        boolean ours = hp != null && hp.getAmplifier() == 4 && hp.getDuration() > 100000;
+        if (fullArmor(p)) {
+            if (hp == null) {
+                p.addStatusEffect(new StatusEffectInstance(StatusEffects.HEALTH_BOOST, Integer.MAX_VALUE, 4, false, false));
+                p.heal(20);
+            }
+            if (p.age % 40 == 0) {
+                p.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 100, 2, false, false));
+                p.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100, 1, false, false));
+            }
+        } else if (ours) p.removeStatusEffect(StatusEffects.HEALTH_BOOST);
+
         Integer spin = SPINS.get(id);
         if (spin != null) {
             Vec3d c = p.getPos();
@@ -193,7 +272,7 @@ public class Gear {
                     SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, p.getSoundCategory(), 1.5f, 0.6f);
             if (spin % 30 == 15) // 8 ударов по 5 = 40 урона, радиус 6 блоков
                 for (LivingEntity e : w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(6),
-                        x -> x != p && x.isAlive())) e.damage(DamageSource.player(p), 5);
+                        x -> x != p && x.isAlive())) e.damage(DamageSource.player(p), 15);
             if (spin <= 1 || !p.isAlive() || !p.getMainHandStack().isOf(AXE)) {
                 SPINS.remove(id);
                 sendSpin(p, 0);

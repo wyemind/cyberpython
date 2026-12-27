@@ -33,6 +33,12 @@ public class CyberPythonClient implements ClientModInitializer {
     public void onInitializeClient() {
         EntityRendererRegistry.INSTANCE.register(CyberPython.SNAKE, SnakeRenderer::new);
         EntityRendererRegistry.INSTANCE.register(CyberPython.DRONE, DroneRenderer::new);
+        EntityRendererRegistry.INSTANCE.register(CyberPython.DAGGER, DaggerRenderer::new);
+        KeyBinding toss = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.cyberpython.toss",
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_X, "category.cyberpython"));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (toss.wasPressed()) send(14);
+        });
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof PlayerEntityRenderer player) helper.register(new HornsFeature(player));
         });

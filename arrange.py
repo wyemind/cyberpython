@@ -18,7 +18,7 @@ put(A + "lang/ru_ru.json", json.dumps({
     "item.cyberpython.python_egg": "Яйцо призыва Кибер-Питона", "item.cyberpython.scale": "Чешуя Кибер-Питона",
     "key.cyberpython.laser": "Змея: лазер", "key.cyberpython.mines": "Змея: мины",
     "key.cyberpython.spin": "Змея: спираль",
-    "key.cyberpython.boost": "Крылья: ускорение", "key.cyberpython.dash": "Кинжалы: рывок",
+    "key.cyberpython.toss": "Кинжалы: бросок", "key.cyberpython.boost": "Крылья: ускорение", "key.cyberpython.dash": "Поножи: рывок",
     "item.cyberpython.cyber_helmet": "Кибершлем", "item.cyberpython.cyber_chestplate": "Кибернагрудник",
     "item.cyberpython.cyber_leggings": "Киберпоножи", "item.cyberpython.cyber_boots": "Киберботинки",
     "item.cyberpython.cyber_axe": "Двуручный топор Питона", "item.cyberpython.cyber_daggers": "Двойные кинжалы Питона",
@@ -140,7 +140,7 @@ def dagger(edge, light):
         out += [el(0, x0, y0, x1, y1, 7.6, 8.4), el(edge, x1, y0, x1 + 0.5, y1, 7.75, 8.25)]
     out += [el(light, 7.75, 8, 8.25, 16, 7.5, 8.5), el(light, 5.75, 22, 6.75, 23, 7.75, 8.25)]
     return out
-hand = display(view(0, -90, 5, [0, 4, 0.5], 0.85), view(0, -90, 5, [1.1, 3.5, 1.1], 0.65),
+hand = display(view(0, -90, 20, [0, 3.5, 1], 0.85), view(0, -90, 50, [1.1, 3.5, 0.5], 0.6),
                view(0, 0, -45, [0, 0, 0], 0.8))
 model("cyber_daggers", dagger(6, 7), hand)
 model("dagger_left", dagger(4, 5), hand)
@@ -164,7 +164,7 @@ for layer in (1, 2):
     png(f"src/main/resources/assets/minecraft/textures/models/armor/cyber_layer_{layer}.png", 64, 32, armor)
 
 put("src/main/resources/cyberpython.mixins.json", json.dumps({"required": True, "package": "cyberpython.mixin",
-    "compatibilityLevel": "JAVA_17", "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin"],
+    "compatibilityLevel": "JAVA_17", "mixins": ["SwingDurationMixin"], "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin", "ClientSwingMixin"],
     "injectors": {"defaultRequire": 1}}))
 def recipe(name, pattern, stick=False):
     key = {"S": {"item": "cyberpython:scale"}}
