@@ -26,7 +26,9 @@ public class FxRenderer extends EntityRenderer<FxEntity> {
                 green = Blocks.LIME_CONCRETE.getDefaultState(), cyan = Blocks.LIGHT_BLUE_STAINED_GLASS.getDefaultState();
         m.push();
         if (!e.ufo()) {
-            m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-yaw));
+            double dx = e.getX() - e.prevX, dz = e.getZ() - e.prevZ;
+            if (dx * dx + dz * dz > 0.002) e.face = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90;
+            m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-e.face));
             Vec3d last = new Vec3d(0, 0.2, 0.5);
             for (int i = 1; i <= 9; i++) {
                 Vec3d p = new Vec3d(Math.sin(i * 0.8 - t * 0.6) * 0.22, 0.2, 0.5 - i * 0.18);

@@ -45,10 +45,11 @@ public class CyberPythonClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             for (int i = 0; i < more.length; i++) while (more[i].wasPressed()) send(extraIds[i]);
         });
-        ClientPlayNetworking.registerGlobalReceiver(cyberpython.Reaper.VIEW, (client, handler, buf, sender) -> {
-            int view = buf.readInt();
-            client.execute(() -> client.options.setPerspective(Perspective.values()[view]));
+        ClientPlayNetworking.registerGlobalReceiver(cyberpython.Cine.ID, (client, handler, buf, sender) -> {
+            int shot = buf.readInt(), subject = buf.readInt(), target = buf.readInt(), ticks = buf.readInt();
+            client.execute(() -> CineCamera.start(shot, subject, target, ticks));
         });
+        ClientTickEvents.END_CLIENT_TICK.register(CineCamera::tick);
         KeyBinding toss = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.cyberpython.toss",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_X, "category.cyberpython"));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

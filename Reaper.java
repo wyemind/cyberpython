@@ -80,7 +80,10 @@ public final class Reaper {
         if (id == 20 && ready(SNAKES_READY, p, 300)) {
             for (int i = 0; i < 4; i++) {
                 FxEntity s = CyberPython.FX.create(p.world);
-                s.start(p, target, p.getPos().add((i - 1.5) * 0.9, 0.3 + (i % 2) * 0.8, 0), false);
+                Vec3d look = p.getRotationVector(), across = new Vec3d(-look.z, 0, look.x).normalize();
+                double lane = (i - 1.5) * 1.4;
+                s.start(p, target, p.getPos().add(across.multiply(lane)), false);
+                s.lane(lane, across);
                 p.world.spawnEntity(s);
             }
             sound(p, SoundEvents.ENTITY_EVOKER_PREPARE_SUMMON, 1.4f);
@@ -95,7 +98,7 @@ public final class Reaper {
             s.yaw = (float) Math.toDegrees(Math.atan2(dir.z, dir.x)) - 90;
             SCENES.put(p.getUuid(), s);
             p.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 4, false, false));
-            view(p, 1);
+            Cine.play(p, Cine.ULT, p, target, 185);
         }
     }
 
@@ -113,12 +116,11 @@ public final class Reaper {
                 dust(w, at.add(foe.subtract(at).multiply(k)).add(0, 1, 0), 0.2f, 1f, 0.3f);
         } else if (t <= 75) { // ярость: камера на лицо
             move(p, s.near, s.yaw);
-            if (t == 21) { view(p, 2); sound(p, SoundEvents.ENTITY_RAVAGER_ROAR, 1.2f); }
+            if (t == 21) sound(p, SoundEvents.ENTITY_RAVAGER_ROAR, 1.2f);
             for (int i = 0; i < 4; i++) {
                 double a = t * 0.5 + i * Math.PI / 2;
                 dust(w, s.near.add(Math.cos(a) * 0.8, (t + i * 7) % 20 / 10.0, Math.sin(a) * 0.8), 1f, 0.05f, 0.05f);
             }
-            if (t == 40) view(p, 1);
             if (t >= 30 && t % 4 == 0) {
                 p.swingHand(Hand.MAIN_HAND, true);
                 hit(p, s.target, 14);
@@ -137,13 +139,11 @@ public final class Reaper {
                     s.back = next;
                 }
                 s.yaw = (float) Math.toDegrees(Math.atan2(away.z, away.x)) - 90 + 25;
-                view(p, 1);
             }
             double k = (t - 75) / 17.0;
             move(p, s.near.add(s.back.subtract(s.near).multiply(k)).add(0, Math.sin(k * Math.PI) * 2.5, 0), s.yaw);
         } else { // лицо с горящим глазом, за спиной спускается НЛО
             move(p, s.back, s.yaw);
-            if (t == 93) view(p, 2);
             if (t < 150) {
                 Vec3d look = Vec3d.fromPolar(0, s.yaw);
                 Vec3d eye = s.back.add(0, p.getStandingEyeHeight() + 0.05, 0).add(look.multiply(0.35))
@@ -182,16 +182,10 @@ public final class Reaper {
     private static void end(ServerPlayerEntity p) {
         SCENES.remove(p.getUuid());
         p.removeStatusEffect(StatusEffects.RESISTANCE);
-        view(p, 0);
     }
     private static void move(ServerPlayerEntity p, Vec3d at, float yaw) {
         p.networkHandler.requestTeleport(at.x, at.y, at.z, yaw, 5);
         p.fallDistance = 0;
-    }
-    private static void view(ServerPlayerEntity p, int perspective) {
-        var buf = PacketByteBufs.create();
-        buf.writeInt(perspective);
-        ServerPlayNetworking.send(p, VIEW, buf);
     }
     private static void hit(ServerPlayerEntity p, LivingEntity e, float dmg) {
         e.timeUntilRegen = 0;

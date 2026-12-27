@@ -20,6 +20,11 @@ public class FxEntity extends MobEntity {
     private PlayerEntity owner;
     private LivingEntity target;
     private int life;
+    private double lane;
+    private Vec3d across = Vec3d.ZERO;
+    public float face; // поворот на клиенте по движению
+
+    public void lane(double lane, Vec3d across) { this.lane = lane; this.across = across; }
 
     public FxEntity(EntityType<? extends MobEntity> type, World world) {
         super(type, world);
@@ -50,13 +55,19 @@ public class FxEntity extends MobEntity {
             return;
         }
         if (target == null || !target.isAlive()) { discard(); return; }
-        Vec3d to = target.getPos().add(0, target.getHeight() / 2, 0).subtract(getPos());
-        Vec3d next = to.length() > 0.8 ? getPos().add(to.normalize().multiply(0.55)) : getPos();
+        Vec3d to = target.getPos().subtract(getPos());
+        double flat = Math.hypot(to.x, to.z);
+        Vec3d goal = target.getPos().add(across.multiply(lane * Math.min(1, flat / 6))).subtract(getPos());
+        Vec3d step = new Vec3d(goal.x, 0, goal.z);
+        Vec3d next = flat > 1 ? getPos().add(step.normalize().multiply(0.4)) : getPos();
+        // держимся на земле: вверх по препятствиям, вниз с уступов
+        net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(next);
+        if (!world.getBlockState(pos).getCollisionShape(world, pos).isEmpty()) next = next.add(0, 0.5, 0);
+        else if (world.getBlockState(pos.down()).getCollisionShape(world, pos.down()).isEmpty()) next = next.add(0, -0.5, 0);
+        else next = new Vec3d(next.x, Math.floor(next.y + 0.01), next.z);
         setPosition(next.x, next.y, next.z);
-        setYaw((float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90);
-        bodyYaw = headYaw = getYaw();
         ((ServerWorld) world).spawnParticles(ParticleTypes.FLAME, next.x, next.y, next.z, 2, 0.1, 0.1, 0.1, 0.01);
-        if (to.length() < 1.5 && life % 10 == 0) {
+        if (flat < 1.8 && life % 10 == 0) {
             target.timeUntilRegen = 0;
             target.damage(DamageSource.player(owner), 8);
             target.setOnFireFor(4);

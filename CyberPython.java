@@ -53,6 +53,17 @@ public class CyberPython implements ModInitializer {
         Registry.register(Registry.ITEM, new Identifier("cyberpython", "python_egg"),
                 new SpawnEggItem(SNAKE, 0xF2C200, 0x111111, new Item.Settings().group(ItemGroup.MISC)));
 
+        CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> dispatcher.register(
+                CommandManager.literal("snakelair").requires(src -> src.hasPermissionLevel(2)).executes(c -> {
+                    ServerPlayerEntity p = c.getSource().getPlayer();
+                    net.minecraft.util.math.BlockPos center = p.getBlockPos().add(0, 0, -45);
+                    Lair.build(p.getWorld(), center);
+                    SnakeEntity s = SNAKE.create(p.world);
+                    s.setLair(center.add(0, 0, -12));
+                    p.world.spawnEntity(s);
+                    return 1;
+                })));
+
         // Ответы в диалоге: клик по строке в чате выполняет эту команду
         CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> dispatcher.register(
                 CommandManager.literal("snakesay")

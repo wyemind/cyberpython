@@ -34,7 +34,8 @@ import net.minecraft.world.World;
 
 public class SnakeEntity extends HostileEntity {
     public static final int IDLE = 0, CUTSCENE = 1, TALK = 2, WALK = 3, LASER = 4, SPIN = 5, BITE = 6,
-            MINES = 7, STUN = 8, RAIN = 9, TOWER = 10, WHEEL = 11, DRONES = 12, TAMED = 13, SHIFT = 14;
+            MINES = 7, STUN = 8, RAIN = 9, TOWER = 10, WHEEL = 11, DRONES = 12, TAMED = 13, SHIFT = 14, EMERGE = 15;
+    private BlockPos lair; // центр черепа
     private static final TrackedData<BlockPos> BEAM = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
     public int stateStart, prevState, shownState;
     private static final TrackedData<Integer> FORM = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -76,6 +77,50 @@ public class SnakeEntity extends HostileEntity {
         dataTracker.startTracking(BEAM, BlockPos.ORIGIN);
         dataTracker.startTracking(FORM, 0);
     }
+    public void setLair(BlockPos skull) {
+        lair = skull;
+        refreshPositionAndAngles(skull.getX() + 0.5, skull.getY(), skull.getZ() - 16, 0, 0);
+    }
+
+    /** Путь: за черепом -> в затылок -> из пасти -> назад внутрь -> из глаза -> на землю. */
+    private static final double[][] PATH = {{0, 0, -18}, {0, 2, -10}, {0, 2, 0}, {0, 1, 9}, {0, 1.5, 14},
+            {4, 4, 12}, {2, 5, 4}, {0, 10, 2}, {0, 11, 10}, {0, 10, 15}, {0, 0, 20}};
+
+    private void emerge() {
+        double k = Math.min(1, time / 220.0) * (PATH.length - 1);
+        int i = Math.min((int) k, PATH.length - 2);
+        double f = k - i;
+        double[] a = PATH[i], b = PATH[i + 1];
+        Vec3d to = new Vec3d(lair.getX() + 0.5 + a[0] + (b[0] - a[0]) * f, lair.getY() + a[1] + (b[1] - a[1]) * f,
+                lair.getZ() + 0.5 + a[2] + (b[2] - a[2]) * f);
+        face(to.add(to.subtract(getPos())));
+        setPosition(to.x, to.y, to.z);
+        setVelocity(Vec3d.ZERO);
+        particles(ParticleTypes.LARGE_SMOKE, to, 4, 0.8);
+        if (time == 80 || time == 170) playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 4, 0.6f);
+        if (time < 225) return;
+        noClip = false;
+        setNoGravity(false);
+        lair = null;
+        if (world.getPlayerByUuid(talker) instanceof ServerPlayerEntity p) {
+            face(p.getPos());
+            topic = -1; step = 0; mistake = false;
+            setState(TALK);
+            ask(p);
+        } else setState(IDLE);
+    }
+
+    public final java.util.ArrayDeque<Vec3d> trail = new java.util.ArrayDeque<>();
+    @Override public void tick() {
+        super.tick();
+        if (world.isClient) {
+            if (state() == EMERGE) {
+                trail.addFirst(getPos());
+                while (trail.size() > 90) trail.removeLast();
+            } else trail.clear();
+        }
+    }
+
     public int visual() { int f = dataTracker.get(FORM); return f != 0 ? f : state(); }
     public BlockPos beamEnd() { return dataTracker.get(BEAM); }
     @Override public void onTrackedDataSet(TrackedData<?> data) {
@@ -105,6 +150,8 @@ public class SnakeEntity extends HostileEntity {
         }
         if (s == SHIFT) { // переход во вторую фазу, неуязвимость
             getNavigation().stop();
+            if (time == 2) for (ServerPlayerEntity near : ((ServerWorld) world).getPlayers())
+                if (distanceTo(near) < 32) Cine.play(near, Cine.SHIFT, this, null, 98);
             ring(6 - time % 30 * 0.18, ParticleTypes.SOUL_FIRE_FLAME);
             particles(ParticleTypes.ELECTRIC_SPARK, getPos().add(0, 2, 0), 15, 2);
             if (time % 20 == 1) playSound(SoundEvents.BLOCK_BEACON_POWER_SELECT, 3, 0.5f + time / 100f);
@@ -119,6 +166,20 @@ public class SnakeEntity extends HostileEntity {
         }
 
         ServerPlayerEntity p = nearest();
+        if (s == EMERGE) { emerge(); return; }
+        if (s == IDLE && lair != null) { // ждёт за черепом
+            Vec3d front = Vec3d.ofCenter(lair).add(0, 0, 24);
+            for (ServerPlayerEntity near : ((ServerWorld) world).getPlayers()) {
+                if (near.isSpectator() || near.getPos().distanceTo(front) > 26) continue;
+                talker = near.getUuid();
+                noClip = true;
+                setNoGravity(true);
+                setState(EMERGE);
+                Cine.play(near, Cine.EMERGE, this, this, 225);
+                break;
+            }
+            return;
+        }
         if (s == IDLE) {
             if (p != null && distanceTo(p) < 24) {
                 talker = p.getUuid();
@@ -262,6 +323,7 @@ public class SnakeEntity extends HostileEntity {
             float yaw = (float) Math.toDegrees(Math.atan2(d.z, d.x)) - 90;
             float pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)));
             p.networkHandler.requestTeleport(lock.x, lock.y, lock.z, yaw, pitch); // камера на змею
+            if (time == 2) Cine.play(p, Cine.INTRO, this, null, 98);
             if (time == 10) title(p, "СИСТЕМА ПРОБУЖДАЕТСЯ");
             if (time == 50) { title(p, "КИБЕР-ПИТОН"); playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 3, 0.7f); }
             if (time < 100) particles(ParticleTypes.ELECTRIC_SPARK, getPos().add(0, 2, 0), 5, 2);
@@ -321,7 +383,7 @@ public class SnakeEntity extends HostileEntity {
     @Override public boolean damage(DamageSource source, float amount) {
         if (world.isClient || source == DamageSource.OUT_OF_WORLD) return super.damage(source, amount);
         int s = state();
-        if (s == IDLE || s == CUTSCENE || s == TALK || s == TAMED || s == SHIFT) return false;
+        if (s == IDLE || s == CUTSCENE || s == TALK || s == TAMED || s == SHIFT || s == EMERGE) return false;
         if (source.getAttacker() == this || source.getAttacker() instanceof DroneEntity) return false;
         amount *= s == STUN ? 1.0f : 0.5f; // в перегрузке урон двойной
         float half = getMaxHealth() / 2;
@@ -541,11 +603,13 @@ public class SnakeEntity extends HostileEntity {
     @Override public void writeCustomDataToNbt(NbtCompound nbt) {
         super.writeCustomDataToNbt(nbt);
         nbt.putBoolean("Blue", blue());
+        if (lair != null) nbt.putLong("Lair", lair.asLong());
         if (owner != null) nbt.putUuid("SnakeOwner", owner);
     }
     @Override public void readCustomDataFromNbt(NbtCompound nbt) {
         super.readCustomDataFromNbt(nbt);
         dataTracker.set(BLUE, nbt.getBoolean("Blue"));
+        if (nbt.contains("Lair")) lair = BlockPos.fromLong(nbt.getLong("Lair"));
         if (blue()) bar.setColor(BossBar.Color.BLUE);
         if (nbt.containsUuid("SnakeOwner")) { owner = nbt.getUuid("SnakeOwner"); setState(TAMED); }
     }

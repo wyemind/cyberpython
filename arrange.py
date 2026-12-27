@@ -167,7 +167,7 @@ for layer in (1, 2):
     png(f"src/main/resources/assets/minecraft/textures/models/armor/cyber_layer_{layer}.png", 64, 32, armor)
 
 put("src/main/resources/cyberpython.mixins.json", json.dumps({"required": True, "package": "cyberpython.mixin",
-    "compatibilityLevel": "JAVA_17", "mixins": ["SwingDurationMixin"], "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin", "ClientSwingMixin"],
+    "compatibilityLevel": "JAVA_17", "mixins": ["SwingDurationMixin"], "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin", "ClientSwingMixin", "CineCameraMixin"],
     "injectors": {"defaultRequire": 1}}))
 def recipe(name, pattern, stick=False):
     key = {"S": {"item": "cyberpython:scale"}}
@@ -230,3 +230,33 @@ p = A + "models/item/cyber_daggers.json"
 d = json.load(open(p))
 d["display"]["firstperson_righthand"]["rotation"] = [0, -90, -50]
 put(p, json.dumps(d))
+
+# ---------- детали косы и кинжалов ----------
+import math
+p = A + "models/item/robo_scythe.json"
+d = json.load(open(p))
+ex = []
+for i in range(12):  # зубья шестерни
+    a = i * math.pi / 6
+    x, y = 8 + math.cos(a) * 5, 27.25 + math.sin(a) * 4.6
+    ex.append(el(1, round(x - .6, 2), round(y - .6, 2), round(x + .6, 2), min(32, round(y + .6, 2)), 7, 9))
+for i in range(11):  # плетёная рукоять
+    ex.append(el(1 if i % 2 else 0, 6.8, 8 + i, 9.2, 8.6 + i, 6.8, 9.2))
+for y in (-9, -8, -4, -3):
+    ex.append(el(3, 6.6, y, 9.4, y + .4, 6.6, 9.4))
+ex += [el(2, 9.5, 19, 10.5, 24, 7.5, 8.5), el(3, 9.7, 20, 10.3, 23, 7.3, 8.7), el(0, 9, 18.5, 11, 19.25, 7, 9),
+       el(2, 5.5, 15, 6, 22, 7.75, 8.25), el(2, 5.5, 22, 7, 22.5, 7.75, 8.25)]
+for x, y in [(13, 22), (16, 20.5), (19, 18), (22, 15), (24, 11), (26, 7)]:  # зазубрины
+    ex.append(el(3, x, y, x + 1, y + 2, 7.7, 8.3))
+for x, y in [(14, 27), (18, 25), (22, 21)]:
+    ex.append(el(2, x, y, x + 2, y + 1, 6.9, 9.1))
+d["elements"] += ex
+d["display"]["firstperson_righthand"] = view(0, 120, 0, [1.1, 5, 1], 0.7)
+d["display"]["firstperson_lefthand"] = view(0, 120, 0, [1.1, 5, 1], 0.7)
+put(p, json.dumps(d))
+for name, edge in (("cyber_daggers", 6), ("dagger_left", 4)):
+    p = A + f"models/item/{name}.json"
+    d = json.load(open(p))
+    d["elements"] += [el(edge, 6.75, y, 9.25, y + .3, 7.2, 8.8) for y in (1.5, 3, 5)] + [
+        el(edge + 1, 7.6, -.5, 8.4, .5, 6.6, 9.4), el(1, 6, 7.25, 7, 9, 7.6, 8.4), el(edge, 6.25, 13, 6.75, 15, 7.75, 8.25)]
+    put(p, json.dumps(d))

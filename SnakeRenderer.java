@@ -42,6 +42,23 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
         }
         float broken = e.deathTime == 0 ? 0 : e.deathTime + delta;
 
+        if (state == SnakeEntity.EMERGE) {
+            Vec3d now = e.getPos();
+            java.util.Iterator<Vec3d> it = e.trail.iterator();
+            Vec3d last = now, cur = now;
+            double walked = 0;
+            float turn = (float) Math.toRadians(yaw);
+            for (int i = 0; i < N; i++) {
+                double need = i * 0.42;
+                while (walked < need && it.hasNext()) {
+                    Vec3d older = it.next();
+                    walked += older.distanceTo(cur);
+                    last = cur;
+                    cur = older;
+                }
+                pts[i] = cur.subtract(now).rotateY(turn).add(0, 0.8, 0);
+            }
+        }
         float progress = MathHelper.clamp((t - e.stateStart) / 100f, 0, 1);
         for (int i = 0; i < N - 1; i++) {
             float w = i < 24 ? 1.15f : 1.15f - (i - 24) * 0.07f;
@@ -78,7 +95,7 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
             m.pop();
         }
 
-        Vec3d forward = state == SnakeEntity.WHEEL ? pts[0].subtract(pts[1]) : new Vec3d(0, 0, 1);
+        Vec3d forward = state == SnakeEntity.WHEEL || state == SnakeEntity.EMERGE && pts[0].distanceTo(pts[1]) > 0.05 ? pts[0].subtract(pts[1]) : new Vec3d(0, 0, 1);
         if (broken < N * 4) head(e, m, v, light, pts[0], forward, progress, t);
 
         if (state == SnakeEntity.WHEEL) for (int i = 1; i < N; i += 2) {
