@@ -57,38 +57,118 @@ def scale_px(x, gy):
 png(A + "textures/item/scale.png", 16, 256, scale_px)
 put(A + "textures/item/scale.png.mcmeta", '{"animation":{"frametime":2,"interpolate":true}}')
 
-CLEAR, BLACK, EDGE = (0, 0, 0, 0), (18, 18, 22, 255), (45, 45, 55, 255)
-GREEN, BLUE, YELLOW = (40, 230, 90, 255), (40, 120, 255, 255), (255, 210, 30, 255)
 
-def icon(name, rows):
-    colors = {".": CLEAR, "k": BLACK, "e": EDGE, "g": GREEN, "b": BLUE, "y": YELLOW}
-    rows = (rows + ["." * 16] * 16)[:16]
-    png(A + f"textures/item/{name}.png", 16, 16, lambda x, y: colors[rows[y].ljust(16, ".")[x]])
-    parent = "handheld" if name in ("cyber_axe", "cyber_daggers") else "generated"
-    put(A + f"models/item/{name}.json", json.dumps({"parent": "minecraft:item/" + parent,
+BLACK, EDGE, GREEN, BLUE, YELLOW = (18,18,22,255), (55,58,68,255), (40,230,90,255), (40,130,255,255), (255,210,30,255)
+CLEAR = (0,0,0,0)
+
+# ---------- иконки брони 32x32 ----------
+def icon(name, shapes):
+    grid = {}
+    for color, x0, y0, x1, y1 in shapes:
+        for x in range(x0, x1):
+            for y in range(y0, y1):
+                grid[(x, y)] = color
+                grid[(31 - x, y)] = color  # симметрия
+    def px(x, y):
+        if (x, y) not in grid:
+            near = any((x+dx, y+dy) in grid for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)))
+            return (5,5,8,255) if near else CLEAR
+        c = grid[(x, y)]
+        if c == EDGE or c == BLACK:
+            f = 1.35 - y / 45
+            return tuple(min(255, int(v * f)) for v in c[:3]) + (255,)
+        return c
+    png(A + f"textures/item/{name}.png", 32, 32, px)
+    put(A + f"models/item/{name}.json", json.dumps({"parent": "minecraft:item/generated",
         "textures": {"layer0": "cyberpython:item/" + name}}))
 
-icon("cyber_helmet", ["", "..e..........e..", "...e........e...", "....ekkkkkke....", "...kkkkkkkkkk...",
-    "...kggkkkkggk...", "...kkkkkkkkkk...", "...kkkyykkkkk...", "...kkk.gg.kkk...", "...kk......kk..."])
-icon("cyber_chestplate", ["", "..kkk....kkk....", "..kkkk..kkkk....", "..kgkkkkkkgk....", "..kgkkggkkgk....",
-    "....kkggkk......", "....kgkkgk......", "....kkkkkk......", "....kggggk......"])
-icon("cyber_leggings", ["", "....kkkkkkkk....", "....kggggggk....", "....kkkkkkkk....", "....kkk..kkk....",
-    "....kgk..kgk....", "....kgk..kgk....", "....kkk..kkk....", "....kkk..kkk...."])
-icon("cyber_boots", ["", "", "", "", "...kk......kk...", "...kgk....kgk...", "...kkk....kkk...",
-    "..gkkk....kkkg..", ".kkkkk....kkkkk."])
-icon("cyber_axe", ["......kk........", ".....kkkk.......", "....kkkkke......", "...kkkkkkkgk....", "...ekkkkkgkkk...",
-    "....ekk.gekkk...", ".......g.kkkk...", "......e...kk....", ".....g..........", "....e...........",
-    "...g............", "..e.............", ".g.............."])
-icon("cyber_daggers", ["bb............yy", "bbb..........yyy", ".bbk........kyy.", "..bkk......kky..", "...kkk....kkk...",
-    "....kkk..kkk....", ".....kk..kk.....", "......e..e......", ".....ege.ege....", "......g...g.....",
-    ".....g.....g...."])
+icon("cyber_helmet", [(EDGE,4,1,6,5),(EDGE,6,3,8,8),(EDGE,8,6,10,10),(GREEN,4,1,5,3),(BLACK,9,8,16,28),
+    (EDGE,11,6,16,10),(GREEN,15,6,16,12),(EDGE,7,13,10,24),(GREEN,10,16,16,18),(GREEN,15,18,16,24),
+    ((235,255,240,255),11,16,13,17),(EDGE,12,25,16,29)])
+icon("cyber_chestplate", [(EDGE,3,5,10,13),(GREEN,4,7,9,8),(BLACK,9,7,16,27),(EDGE,10,9,16,18),
+    (GREEN,14,12,16,16),(GREEN,10,10,12,11),(GREEN,12,11,14,12),(BLACK,4,13,8,24),(EDGE,4,18,8,23),(GREEN,5,20,6,22),
+    (EDGE,11,24,16,27)])
+icon("cyber_leggings", [(EDGE,8,4,16,9),(GREEN,14,5,16,8),(BLACK,8,9,14,29),(BLACK,14,9,16,13),
+    (EDGE,7,15,13,20),(GREEN,9,17,11,18),(GREEN,10,21,11,28)])
+icon("cyber_boots", [(BLACK,7,9,13,25),(EDGE,6,9,14,13),(GREEN,6,13,14,14),(BLACK,4,21,13,27),(EDGE,4,23,13,27),
+    (GREEN,4,26,13,27),(GREEN,9,16,10,21)])
+
+# ---------- 3D модели оружия ----------
+PAL = [BLACK, EDGE, GREEN, (170,255,190,255), BLUE, (170,215,255,255), YELLOW, (255,245,170,255)]
+png(A + "textures/item/palette.png", 16, 16, lambda x, y: PAL[x // 2] if y < 8 else PAL[0])
+
+def el(c, x0, y0, x1, y1, z0=7.25, z1=8.75):
+    uv = [c * 2, 0, c * 2 + 1, 1]
+    return {"from": [x0, y0, z0], "to": [x1, y1, z1],
+            "faces": {f: {"uv": uv, "texture": "#p"} for f in ("north","south","east","west","up","down")}}
+
+def model(name, elements, display):
+    put(A + f"models/item/{name}.json", json.dumps({"gui_light": "front",
+        "textures": {"p": "cyberpython:item/palette", "particle": "cyberpython:item/palette"},
+        "elements": elements, "display": display}))
+
+def view(rx, ry, rz, t, s):
+    return {"rotation": [rx, ry, rz], "translation": t, "scale": [s, s, s]}
+
+def display(third, first, gui):
+    return {"thirdperson_righthand": third, "thirdperson_lefthand": third,
+            "firstperson_righthand": first, "firstperson_lefthand": first, "gui": gui,
+            "ground": view(0, 0, 0, [0, 3, 0], 0.5), "fixed": view(0, 0, -45, [0, 0, 0], 0.6)}
+
+# большой топор: чёрный, неоновая кромка, зелёная спираль на рукояти
+axe = [el(0, 7, -10, 9, 27), el(1, 6.5, -12, 9.5, -10, 6.5, 9.5), el(2, 7.25, -13, 8.75, -12)]
+ring = [(6.5,7,8.75,9.5), (8.5,9,8.75,9.5), (8.5,9,6.5,7.25), (6.5,7,6.5,7.25)]
+for i in range(24):  # витки вокруг рукояти
+    y = -9 + i
+    a, b, c, d = [(6.6,8.6,8.9,9.4), (9,9.5,7.4,9.4), (7.4,9.4,6.6,7.1), (6.5,7,6.6,8.6)][i % 4]
+    axe.append(el(2, a, y, b, y + 1, c, d))
+for x, lo, hi in [(9,18,27),(11,17,28),(13,15,29),(15,12,30),(17,9,31),(19,7,30)]:
+    axe += [el(0, x, lo, x + 2, hi), el(2, x, hi, x + 2, hi + 1), el(2, x, lo - 1, x + 2, lo)]
+axe += [el(2, 21, 9, 22, 28), el(3, 22, 12, 22.75, 25, 7.6, 8.4), el(1, 9, 20, 17, 24, 6.75, 9.25),
+        el(2, 10, 21.5, 19, 22.5, 6.5, 9.5), el(1, 3, 20, 7, 25), el(2, 1, 21.5, 3, 23.5, 7.5, 8.5),
+        el(1, 6.5, 19, 9.5, 27, 6.5, 9.5), el(2, 7.25, 27, 8.75, 31)]
+model("cyber_axe", axe, display(view(0, -90, 10, [0, 9, 1], 1.7), view(0, -90, -5, [1.1, 6, 1], 0.75),
+                                view(0, 0, -45, [-1.5, -1.5, 0], 0.42)))
+
+# кинжалы: маленькие двухлезвийные клинки
+def dagger(edge, light):
+    out = [el(0, 7.25, 1, 8.75, 12), el(1, 6.75, 0, 9.25, 1.5, 6.75, 9.25), el(edge, 7.5, -1, 8.5, 0),
+           el(edge, 7, 3.5, 9, 4.25, 7, 9), el(edge, 7, 6, 9, 6.75, 7, 9), el(1, 6.5, 8, 9.5, 10, 6.75, 9.25),
+           el(1, 7, 12, 9, 17, 7, 9), el(edge, 7.5, 17, 8.5, 20, 7.6, 8.4)]
+    for side in (1, -1):
+        def part(c, a, y0, b, y1):
+            x0, x1 = sorted((8 + side * a, 8 + side * b))
+            out.append(el(c, x0, y0, x1, y1, 7.4, 8.6))
+        part(0, 1, 15, 4, 17); part(0, 1, 10, 4, 11.5); part(0, 4, 9, 5.5, 18)
+        part(edge, 5.5, 8, 6.5, 19); part(light, 6.5, 10, 7, 17)
+        part(edge, 4, 18, 5.5, 19); part(edge, 4, 8, 5.5, 9)
+    return out
+hand = display(view(0, -90, 5, [0, 4, 0.5], 0.85), view(0, -90, 5, [1.1, 3.5, 1.1], 0.65),
+               view(0, 0, -45, [0, 0, 0], 0.8))
+model("cyber_daggers", dagger(6, 7), hand)
+model("dagger_left", dagger(4, 5), hand)
+
+# ---------- текстура брони на теле ----------
+def shade(c, k):
+    return tuple(min(255, int(v * k)) for v in c[:3]) + (255,)
 
 def armor(x, y):
-    if y % 8 == 3 or (x % 8 == 4 and y % 16 > 10): return GREEN
-    return EDGE if x % 4 == 0 else BLACK
+    c = shade(BLACK, 1.0 + ((x * 7 + y * 13) % 5) * 0.08)
+    if x % 4 == 0 or y % 6 == 2: c = EDGE            # стыки пластин
+    if y % 6 == 3: c = shade(EDGE, 0.7)
+    if y < 16:                                        # шлем: полностью закрыт
+        if 8 <= x < 16 and (y == 11 or (11 <= x <= 12 and 11 < y < 15)): c = GREEN
+        if (x in (3, 20) and 9 < y < 14) or (y < 8 and x in (11, 12)): c = GREEN
+    elif 20 <= x < 28:                                # грудь
+        if abs(x - 23.5) + 0.5 == 27 - y or (22 <= x <= 25 and 23 <= y <= 24): c = GREEN
+    elif x in (5, 6, 45, 46) and y > 21 and y % 3: c = GREEN
+    return c
 for layer in (1, 2):
     png(f"src/main/resources/assets/minecraft/textures/models/armor/cyber_layer_{layer}.png", 64, 32, armor)
 
+put("src/main/resources/cyberpython.mixins.json", json.dumps({"required": True, "package": "cyberpython.mixin",
+    "compatibilityLevel": "JAVA_17", "client": ["BipedPoseMixin", "OffhandDaggerMixin"],
+    "injectors": {"defaultRequire": 1}}))
 def recipe(name, pattern, stick=False):
     key = {"S": {"item": "cyberpython:scale"}}
     if stick: key["#"] = {"item": "minecraft:stick"}

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "name": "Cyber Python",
   "environment": "*",
+  "mixins": ["cyberpython.mixins.json"],
   "entrypoints": {
     "main": ["cyberpython.CyberPython"],
     "client": ["cyberpython.client.CyberPythonClient"]

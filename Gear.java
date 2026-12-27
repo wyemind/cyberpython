@@ -61,8 +61,8 @@ public class Gear {
     public static final Item AXE = new SwordItem(ToolMaterials.NETHERITE, 7, -3.0f, settings()) {
         @Override public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
             ItemStack stack = user.getStackInHand(hand);
-            if (user.getItemCooldownManager().isCoolingDown(this)) return TypedActionResult.pass(stack);
-            user.getItemCooldownManager().set(this, 400);
+            if (user.getItemCooldownManager().isCoolingDown(this) || SPINS.containsKey(user.getUuid()))
+                return TypedActionResult.pass(stack);
             if (user instanceof ServerPlayerEntity p) {
                 SPINS.put(p.getUuid(), 240);
                 p.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 240, 2));
@@ -91,6 +91,9 @@ public class Gear {
         }
     };
 
+    public static final Item DAGGER_LEFT = new Item(new Item.Settings());
+    private static final Map<UUID, Integer> WAVES = new HashMap<>();
+    private static final Map<UUID, Vec3d> WAVE_AT = new HashMap<>();
     private static final Map<UUID, Integer> SPINS = new HashMap<>();
     private static final Map<UUID, Integer> DASH = new HashMap<>();   // способность кинжалов
     private static final Set<UUID> LANDED = new HashSet<>();
@@ -108,6 +111,7 @@ public class Gear {
     public static void register() {
         add("cyber_helmet", HELMET); add("cyber_chestplate", CHEST);
         add("cyber_leggings", LEGS); add("cyber_boots", BOOTS);
+        add("dagger_left", DAGGER_LEFT);
         add("cyber_axe", AXE); add("cyber_daggers", DAGGERS);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) tick(p);
@@ -137,6 +141,10 @@ public class Gear {
             LANDED.remove(p.getUuid());
             p.addVelocity(0, 1.3, 0);
             p.velocityModified = true;
+            spawn(p.getWorld(), ParticleTypes.FLAME, p.getPos(), 80, 0.8);
+            spawn(p.getWorld(), ParticleTypes.CAMPFIRE_COSY_SMOKE, p.getPos(), 20, 0.6);
+            p.world.playSound(null, p.getX(), p.getY(), p.getZ(),
+                    SoundEvents.ENTITY_BLAZE_SHOOT, p.getSoundCategory(), 1.5f, 0.7f);
         }
     }
 
@@ -151,26 +159,58 @@ public class Gear {
 
         Integer spin = SPINS.get(id);
         if (spin != null) {
-            for (int i = 0; i < 3; i++) {
-                double a = spin * 0.9 + i * 2.1;
-                dust(w, p.getPos().add(Math.cos(a) * 3, 0.6 + i * 0.4, Math.sin(a) * 3), 0.1f, 1f, 0.2f);
+            Vec3d c = p.getPos();
+            for (int arm = 0; arm < 4; arm++) for (int k = 1; k <= 8; k++) { // четыре закрученных рукава
+                double a = spin * 0.55 + arm * Math.PI / 2 + k * 0.22, r = k * 0.75;
+                Vec3d q = c.add(Math.cos(a) * r, 0.9 + Math.sin(a * 2) * 0.2, Math.sin(a) * r);
+                dust(w, q, 0.1f, 1f, arm % 2 == 0 ? 0.2f : 0.7f);
+                if (k == 8) spawn(w, ParticleTypes.SOUL_FIRE_FLAME, q, 2, 0.1);
+                if (k == 4 && spin % 3 == 0) spawn(w, ParticleTypes.SWEEP_ATTACK, q, 1, 0);
             }
-            if (spin % 6 == 0) spawn(w, ParticleTypes.SWEEP_ATTACK, p.getPos().add(0, 1, 0), 4, 1.5);
-            if (spin % 60 == 30) // 4 удара по 10 = 40 урона за всё кручение
-                for (LivingEntity e : w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(3.5),
-                        x -> x != p && x.isAlive())) e.damage(DamageSource.player(p), 10);
-            if (spin <= 1 || !p.isAlive() || !p.getMainHandStack().isOf(AXE)) SPINS.remove(id);
-            else SPINS.put(id, spin - 1);
+            double h = (240 - spin) % 30 / 10.0; // поднимающаяся воронка
+            for (int i = 0; i < 12; i++) {
+                double a = i * Math.PI / 6 + spin * 0.3;
+                spawn(w, ParticleTypes.ELECTRIC_SPARK, c.add(Math.cos(a) * (1.5 + h), h, Math.sin(a) * (1.5 + h)), 1, 0);
+            }
+            if (spin % 8 == 0) p.world.playSound(null, p.getX(), p.getY(), p.getZ(),
+                    SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, p.getSoundCategory(), 1.5f, 0.6f);
+            if (spin % 30 == 15) // 8 ударов по 5 = 40 урона, радиус 6 блоков
+                for (LivingEntity e : w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(6),
+                        x -> x != p && x.isAlive())) e.damage(DamageSource.player(p), 5);
+            if (spin <= 1 || !p.isAlive() || !p.getMainHandStack().isOf(AXE)) {
+                SPINS.remove(id);
+                p.getItemCooldownManager().set(AXE, 400); // перезарядка после кручения
+            } else SPINS.put(id, spin - 1);
+        }
+
+        Integer wave = WAVES.get(id);
+        if (wave != null) { // ударная волна после приземления
+            double r = wave * 0.6;
+            for (int i = 0; i < 40; i++) {
+                double a = i * Math.PI / 20;
+                Vec3d q = WAVE_AT.get(id).add(Math.cos(a) * r, 0.2, Math.sin(a) * r);
+                spawn(w, ParticleTypes.FLAME, q, 2, 0.1);
+                if (i % 2 == 0) dust(w, q.add(0, 0.6, 0), 1f, 0.8f, 0.1f);
+                if (i % 4 == 0) spawn(w, ParticleTypes.LAVA, q, 1, 0);
+            }
+            if (wave >= 10) WAVES.remove(id); else WAVES.put(id, wave + 1);
         }
 
         Integer dash = DASH.get(id);
         if (dash != null) {
             p.fallDistance = 0;
+            if (!LANDED.contains(id) && !p.isOnGround()) { // двухцветный след в полёте
+                double s = dash * 0.6;
+                dust(w, p.getPos().add(Math.cos(s) * 0.8, 0.8, Math.sin(s) * 0.8), 0.15f, 0.5f, 1f);
+                dust(w, p.getPos().add(-Math.cos(s) * 0.8, 0.8, -Math.sin(s) * 0.8), 1f, 0.85f, 0.1f);
+                spawn(w, ParticleTypes.END_ROD, p.getPos(), 1, 0.2);
+            }
             if (dash < 1190 && p.isOnGround() && LANDED.add(id)) { // приземление: огненный круг
-                for (int i = 0; i < 48; i++) {
-                    double a = i * Math.PI / 24;
-                    spawn(w, ParticleTypes.FLAME, p.getPos().add(Math.cos(a) * 4, 0.2, Math.sin(a) * 4), 5, 0.2);
-                }
+                WAVES.put(id, 1);
+                WAVE_AT.put(id, p.getPos());
+                spawn(w, ParticleTypes.EXPLOSION_EMITTER, p.getPos(), 1, 0);
+                p.world.playSound(null, p.getX(), p.getY(), p.getZ(),
+                        SoundEvents.ENTITY_GENERIC_EXPLODE, p.getSoundCategory(), 1.5f, 0.8f);
                 for (LivingEntity e : w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(4.5),
                         x -> x != p && x.isAlive())) {
                     e.damage(DamageSource.player(p), 8);
