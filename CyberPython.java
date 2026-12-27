@@ -33,6 +33,7 @@ public class CyberPython implements ModInitializer {
     @Override
     public void onInitialize() {
         Gear.register();
+        Skins.register();
         FabricDefaultAttributeRegistry.register(DRONE, DroneEntity.attributes());
         Registry.register(Registry.ITEM, new Identifier("cyberpython", "scale"), SCALE);
         FabricDefaultAttributeRegistry.register(SNAKE, SnakeEntity.attributes());

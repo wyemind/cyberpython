@@ -44,7 +44,6 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
             box(m, v, GLOW, GREEN, 0, -0.3, -0.33, 0.42f, 0.07f, 0.03f);      // Т-образный визор
             box(m, v, GLOW, GREEN, 0, -0.18, -0.33, 0.08f, 0.2f, 0.03f);
             for (int s : new int[]{-1, 1}) {
-                box(m, v, GLOW, LAMP, s * 0.12, -0.3, -0.345, 0.09f, 0.05f, 0.02f); // глаза
                 box(m, v, light, PLATE, s * 0.31, -0.24, 0, 0.1f, 0.3f, 0.3f);
                 Vec3d a = new Vec3d(s * 0.24, -0.46, -0.05), b = new Vec3d(s * 0.33, -0.74, 0.18),
                         c = new Vec3d(s * 0.36, -0.8, 0.55);
@@ -90,6 +89,24 @@ public class HornsFeature extends FeatureRenderer<AbstractClientPlayerEntity, Pl
                 box(m, v, GLOW, GREEN, 0, 0.58, -0.02, 0.34f, 0.03f, 0.38f);
                 m.pop();
             }
+        }
+        if (p.getMainHandStack().isOf(Gear.AXE)) { // топор двумя руками, лезвие над правым плечом
+            m.push();
+            model.body.rotate(m);
+            if (Gear.CLIENT_SPIN.containsKey(p.getId())) {
+                m.translate(0, 0.35, -1.15);
+                m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(-90));
+            } else {
+                float swing = (float) Math.sin(p.getHandSwingProgress(tickDelta) * Math.PI);
+                m.translate(-0.36, 0.07, -0.34 - swing * 0.3);
+                m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(swing * 50));
+                m.multiply(Vec3f.POSITIVE_Z.getDegreesQuaternion(131));
+                m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(180));
+            }
+            m.scale(0.85f, 0.85f, 0.85f);
+            MinecraftClient.getInstance().getItemRenderer().renderItem(p, p.getMainHandStack(),
+                    ModelTransformation.Mode.NONE, false, m, v, p.world, light, OverlayTexture.DEFAULT_UV, p.getId());
+            m.pop();
         }
         if (p.getMainHandStack().isOf(Gear.DAGGERS) && p.getOffHandStack().isEmpty()) {
             m.push();

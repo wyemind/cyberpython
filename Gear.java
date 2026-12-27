@@ -66,7 +66,7 @@ public class Gear {
             if (user instanceof ServerPlayerEntity p) {
                 SPINS.put(p.getUuid(), 240);
                 p.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 240, 2));
-                ServerPlayNetworking.send(p, SPIN_VIEW, PacketByteBufs.create());
+                sendSpin(p, 240);
             }
             return TypedActionResult.success(stack, world.isClient);
         }
@@ -78,18 +78,35 @@ public class Gear {
             if (!attacker.world.isClient) POISON.put(target, 200);
             return super.postHit(stack, target, attacker);
         }
+        // ПКМ всегда бьёт левой рукой
+        @Override public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
+            if (world.isClient) user.swingHand(Hand.OFF_HAND);
+            return TypedActionResult.consume(user.getStackInHand(hand));
+        }
         @Override public net.minecraft.util.ActionResult useOnEntity(ItemStack stack, PlayerEntity user,
                                                                      LivingEntity target, Hand hand) {
-            if (user.getItemCooldownManager().isCoolingDown(this)) return net.minecraft.util.ActionResult.PASS;
-            user.getItemCooldownManager().set(this, 12);
-            if (!user.world.isClient) {
+            if (user.world.isClient) user.swingHand(Hand.OFF_HAND);
+            else if (!user.getItemCooldownManager().isCoolingDown(this)) {
+                user.getItemCooldownManager().set(this, 12);
                 target.damage(DamageSource.player(user), 9);
                 target.setOnFireFor(5);
+                spawn((ServerWorld) user.world, ParticleTypes.FLAME,
+                        target.getPos().add(0, target.getHeight() / 2, 0), 20, 0.3);
             }
-            user.swingHand(hand, true);
-            return net.minecraft.util.ActionResult.success(user.world.isClient);
+            return net.minecraft.util.ActionResult.CONSUME;
         }
     };
+
+    public static final Map<Integer, Integer> CLIENT_SPIN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void sendSpin(ServerPlayerEntity who, int ticks) {
+        for (ServerPlayerEntity other : who.getWorld().getPlayers()) {
+            var buf = PacketByteBufs.create();
+            buf.writeInt(who.getId());
+            buf.writeInt(ticks);
+            ServerPlayNetworking.send(other, SPIN_VIEW, buf);
+        }
+    }
 
     public static final Item DAGGER_LEFT = new Item(new Item.Settings());
     private static final Map<UUID, Integer> WAVES = new HashMap<>();
@@ -179,6 +196,7 @@ public class Gear {
                         x -> x != p && x.isAlive())) e.damage(DamageSource.player(p), 5);
             if (spin <= 1 || !p.isAlive() || !p.getMainHandStack().isOf(AXE)) {
                 SPINS.remove(id);
+                sendSpin(p, 0);
                 p.getItemCooldownManager().set(AXE, 400); // перезарядка после кручения
             } else SPINS.put(id, spin - 1);
         }

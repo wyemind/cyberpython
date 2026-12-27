@@ -127,21 +127,18 @@ for x, lo, hi in [(9,18,27),(11,17,28),(13,15,29),(15,12,30),(17,9,31),(19,7,30)
 axe += [el(2, 21, 9, 22, 28), el(3, 22, 12, 22.75, 25, 7.6, 8.4), el(1, 9, 20, 17, 24, 6.75, 9.25),
         el(2, 10, 21.5, 19, 22.5, 6.5, 9.5), el(1, 3, 20, 7, 25), el(2, 1, 21.5, 3, 23.5, 7.5, 8.5),
         el(1, 6.5, 19, 9.5, 27, 6.5, 9.5), el(2, 7.25, 27, 8.75, 31)]
-model("cyber_axe", axe, display(view(0, -90, 10, [0, 9, 1], 1.7), view(0, -90, -5, [1.1, 6, 1], 0.75),
+model("cyber_axe", axe, display(view(0, 0, 0, [0, 0, 0], 0), view(0, 0, -35, [-2, 5, 0], 0.75),
                                 view(0, 0, -45, [-1.5, -1.5, 0], 0.42)))
 
-# кинжалы: маленькие двухлезвийные клинки
+# кинжалы: узкий изогнутый клинок с цветной режущей кромкой
 def dagger(edge, light):
-    out = [el(0, 7.25, 1, 8.75, 12), el(1, 6.75, 0, 9.25, 1.5, 6.75, 9.25), el(edge, 7.5, -1, 8.5, 0),
-           el(edge, 7, 3.5, 9, 4.25, 7, 9), el(edge, 7, 6, 9, 6.75, 7, 9), el(1, 6.5, 8, 9.5, 10, 6.75, 9.25),
-           el(1, 7, 12, 9, 17, 7, 9), el(edge, 7.5, 17, 8.5, 20, 7.6, 8.4)]
-    for side in (1, -1):
-        def part(c, a, y0, b, y1):
-            x0, x1 = sorted((8 + side * a, 8 + side * b))
-            out.append(el(c, x0, y0, x1, y1, 7.4, 8.6))
-        part(0, 1, 15, 4, 17); part(0, 1, 10, 4, 11.5); part(0, 4, 9, 5.5, 18)
-        part(edge, 5.5, 8, 6.5, 19); part(light, 6.5, 10, 7, 17)
-        part(edge, 4, 18, 5.5, 19); part(edge, 4, 8, 5.5, 9)
+    out = [el(0, 7.25, 0, 8.75, 6), el(1, 7, -1, 9, 0, 7, 9), el(edge, 7.5, -2, 8.5, -1),
+           el(edge, 7.1, 2, 8.9, 2.5, 7.1, 8.9), el(edge, 7.1, 4, 8.9, 4.5, 7.1, 8.9),
+           el(1, 5.5, 6, 10.5, 7.25, 6.75, 9.25), el(edge, 7.5, 6.25, 8.5, 7, 6.5, 9.5)]
+    for y0, y1, x0, x1 in [(7.25,10,7,9.25), (10,13,6.9,9.25), (13,16,6.7,9), (16,18.5,6.5,8.5),
+                           (18.5,20.5,6.3,7.9), (20.5,22,6,7.2)]:
+        out += [el(0, x0, y0, x1, y1, 7.6, 8.4), el(edge, x1, y0, x1 + 0.5, y1, 7.75, 8.25)]
+    out += [el(light, 7.75, 8, 8.25, 16, 7.5, 8.5), el(light, 5.75, 22, 6.75, 23, 7.75, 8.25)]
     return out
 hand = display(view(0, -90, 5, [0, 4, 0.5], 0.85), view(0, -90, 5, [1.1, 3.5, 1.1], 0.65),
                view(0, 0, -45, [0, 0, 0], 0.8))
@@ -167,7 +164,7 @@ for layer in (1, 2):
     png(f"src/main/resources/assets/minecraft/textures/models/armor/cyber_layer_{layer}.png", 64, 32, armor)
 
 put("src/main/resources/cyberpython.mixins.json", json.dumps({"required": True, "package": "cyberpython.mixin",
-    "compatibilityLevel": "JAVA_17", "client": ["BipedPoseMixin", "OffhandDaggerMixin"],
+    "compatibilityLevel": "JAVA_17", "client": ["BipedPoseMixin", "OffhandDaggerMixin", "PlayerSpinMixin"],
     "injectors": {"defaultRequire": 1}}))
 def recipe(name, pattern, stick=False):
     key = {"S": {"item": "cyberpython:scale"}}
@@ -181,3 +178,28 @@ recipe("cyber_leggings", ["SSS", "S S", "S S"])
 recipe("cyber_boots", ["S S", "S S"])
 recipe("cyber_axe", ["SS", "S#", " #"], True)
 recipe("cyber_daggers", ["S S", "# #"], True)
+
+# ---------- свои текстуры чешуи и металла ----------
+def skin(name, base):
+    def px(x, y):
+        row = y // 4
+        lx, ly = (x + (2 if row % 2 else 0)) % 4, y % 4
+        k = [1.3, 1.1, 0.95, 0.6][ly]
+        if lx == 0 or (ly == 3 and lx in (1, 3)): k *= 0.65
+        return shade(base, k)
+    png(A + f"textures/block/{name}.png", 16, 16, px)
+
+def metal(x, y):
+    if x % 8 == 0 or y % 8 == 0: return (12, 12, 16, 255)
+    if x % 8 in (2, 6) and y % 8 in (2, 6): return (130, 138, 150, 255)
+    if y == 12 and 2 <= x < 14: return (40, 200, 220, 255)
+    return shade((48, 52, 62), 1.25 - (y % 8) * 0.07)
+
+skin("skin_black", (34, 34, 40))
+skin("skin_yellow", (235, 185, 20))
+skin("skin_blue", (20, 50, 170))
+png(A + "textures/block/skin_metal.png", 16, 16, metal)
+for n in ("skin_black", "skin_yellow", "skin_blue", "skin_metal"):
+    put(A + f"blockstates/{n}.json", json.dumps({"variants": {"": {"model": "cyberpython:block/" + n}}}))
+    put(A + f"models/block/{n}.json", json.dumps({"parent": "minecraft:block/cube_all",
+        "textures": {"all": "cyberpython:block/" + n}}))

@@ -3,6 +3,9 @@ package cyberpython.client;
 import cyberpython.CyberPython;
 import cyberpython.SnakeEntity;
 import cyberpython.Gear;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.util.math.Vec3d;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.Perspective;
@@ -18,7 +21,6 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 public class CyberPythonClient implements ClientModInitializer {
-    private int spinTicks;
 
     private static void send(int id) {
         if (MinecraftClient.getInstance().player == null) return;
@@ -38,13 +40,30 @@ public class CyberPythonClient implements ClientModInitializer {
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, "category.cyberpython"));
         KeyBinding dash = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.cyberpython.dash",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.cyberpython"));
-        ClientPlayNetworking.registerGlobalReceiver(Gear.SPIN_VIEW, (client, handler, buf, sender) ->
-                client.execute(() -> {
-                    spinTicks = 240;
-                    client.options.setPerspective(Perspective.THIRD_PERSON_BACK);
-                }));
+        ClientPlayNetworking.registerGlobalReceiver(Gear.SPIN_VIEW, (client, handler, buf, sender) -> {
+            int id = buf.readInt(), ticks = buf.readInt();
+            client.execute(() -> {
+                if (ticks > 0) Gear.CLIENT_SPIN.put(id, ticks);
+                else Gear.CLIENT_SPIN.remove(id);
+                if (client.player != null && client.player.getId() == id)
+                    client.options.setPerspective(ticks > 0 ? Perspective.THIRD_PERSON_BACK : Perspective.FIRST_PERSON);
+            });
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (spinTicks > 0 && --spinTicks == 0) client.options.setPerspective(Perspective.FIRST_PERSON);
+            if (client.world == null) { Gear.CLIENT_SPIN.clear(); return; }
+            Gear.CLIENT_SPIN.replaceAll((id, left) -> left - 1);
+            Gear.CLIENT_SPIN.values().removeIf(left -> left < -20);
+            for (var p : client.world.getPlayers()) { // белые звёзды вместо глаз
+                if (p.age % 3 != 0 || p.isInvisible() || !p.getEquippedStack(EquipmentSlot.HEAD).isOf(Gear.HELMET)) continue;
+                if (p == client.player && client.options.getPerspective() == Perspective.FIRST_PERSON) continue;
+                Vec3d look = p.getRotationVector(), eye = p.getPos().add(0, p.getStandingEyeHeight() + 0.06, 0);
+                double r = Math.toRadians(p.getYaw());
+                for (int s : new int[]{-1, 1}) {
+                    Vec3d q = eye.add(look.multiply(0.36)).add(Math.cos(r) * s * 0.12, 0, Math.sin(r) * s * 0.12);
+                    var star = client.particleManager.addParticle(ParticleTypes.END_ROD, q.x, q.y, q.z, 0, 0, 0);
+                    if (star != null) { star.scale(0.5f); star.setMaxAge(5); }
+                }
+            }
             while (boost.wasPressed()) send(10);
             while (dash.wasPressed()) send(11);
         });

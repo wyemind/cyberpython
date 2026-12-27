@@ -17,9 +17,9 @@ import net.minecraft.util.math.Vec3f;
 
 public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
     private static final int N = 36, GLOW = 15728880;
-    private static final BlockState BLACK = Blocks.BLACK_CONCRETE.getDefaultState(),
-            YELLOW = Blocks.YELLOW_CONCRETE.getDefaultState(), BLUE = Blocks.BLUE_CONCRETE.getDefaultState(),
-            IRON = Blocks.IRON_BLOCK.getDefaultState(), DARK = Blocks.NETHERITE_BLOCK.getDefaultState(),
+    private static final BlockState BLACK = cyberpython.Skins.BLACK.getDefaultState(),
+            YELLOW = cyberpython.Skins.YELLOW.getDefaultState(), BLUE = cyberpython.Skins.BLUE.getDefaultState(),
+            IRON = Blocks.IRON_BLOCK.getDefaultState(), DARK = cyberpython.Skins.METAL.getDefaultState(),
             COPPER = Blocks.COPPER_BLOCK.getDefaultState(), LAMP = Blocks.SEA_LANTERN.getDefaultState(),
             RED = Blocks.REDSTONE_BLOCK.getDefaultState(), FANG = Blocks.QUARTZ_BLOCK.getDefaultState(),
             SPIKE = Blocks.POINTED_DRIPSTONE.getDefaultState(),
@@ -60,6 +60,21 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
                     w * 1.06f, w * 0.4f);
             if (i % 5 == 2) Boxes.link(m, v, glow, spot, pts[i].add(d.multiply(0.3)).add(0, 0.2, 0), pts[i + 1].add(0, 0.2, 0),
                     w * 0.9f, w * 0.5f);
+            Boxes.link(m, v, light, DARK, pts[i].add(0, -w * 0.4, 0), pts[i + 1].add(0, -w * 0.4, 0), w * 0.7f, 0.16f);
+            if (i % 2 == 0 && i > 2) { // шипы вдоль хребта
+                Vec3d base = pts[i].add(0, w * 0.4, 0), tip = base.add(d.multiply(0.7)).add(0, w * 0.55, 0);
+                Boxes.link(m, v, light, DARK, base, tip, 0.14f, 0.24f);
+                Boxes.cube(m, v, GLOW, spot, tip, 0.11f, 0.11f, 0.11f);
+            }
+            if (i % 6 == 4) // светящиеся кибер-суставы
+                Boxes.link(m, v, GLOW, spot, pts[i], pts[i].add(d.multiply(0.22)), w * 1.14f, w * 0.98f);
+            if (i == N - 2) { // пушка на хвосте
+                Vec3d tip = pts[N - 1];
+                Boxes.cube(m, v, light, DARK, tip, 0.8f, 0.8f, 0.8f);
+                Boxes.cube(m, v, GLOW, LAMP, tip.add(0, 0.45, 0), 0.35f, 0.35f, 0.35f);
+                for (int side : new int[]{-1, 1})
+                    Boxes.link(m, v, light, IRON, tip.add(side * 0.4, 0, 0), tip.add(side * 0.6, 0.7, 0.3), 0.14f, 0.14f);
+            }
             m.pop();
         }
 
@@ -153,8 +168,24 @@ public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
             Boxes.cube(m, v, GLOW, RED, new Vec3d(side * 0.66, 0.2, 0.75), 0.22f, 0.16f, 0.36f); // глаза
             Boxes.cube(m, v, light, spot, new Vec3d(side * 0.62, 0.38, 0.65), 0.3f, 0.14f, 0.8f); // брови
             Boxes.cube(m, v, light, spot, new Vec3d(side * 0.54, -0.2, 1.3), 0.08f, 0.14f, 1.3f);
-            Boxes.cube(m, v, light, FANG, new Vec3d(side * 0.28, -0.5, 1.9), 0.12f, 0.45f, 0.12f); // клыки
+            // изогнутые клыки: большой, малый и нижний
+            Vec3d f0 = new Vec3d(side * 0.3, -0.3, 1.95), f1 = new Vec3d(side * 0.34, -0.72, 2.12),
+                    f2 = new Vec3d(side * 0.3, -1.08, 1.98);
+            Boxes.link(m, v, light, FANG, f0, f1, 0.16f, 0.16f);
+            Boxes.link(m, v, light, FANG, f1, f2, 0.09f, 0.09f);
+            Boxes.cube(m, v, GLOW, Blocks.SLIME_BLOCK.getDefaultState(), f2, 0.08f, 0.1f, 0.08f); // яд
+            Boxes.link(m, v, light, FANG, new Vec3d(side * 0.4, -0.3, 1.4), new Vec3d(side * 0.42, -0.65, 1.35), 0.09f, 0.09f);
+            Boxes.link(m, v, light, FANG, new Vec3d(side * 0.3, -0.5 - open * 0.8, 1.7),
+                    new Vec3d(side * 0.3, -0.2 - open * 0.8, 1.75), 0.08f, 0.08f);
+            // щёки-пластины, рога-антенны, ноздри
+            Boxes.link(m, v, light, DARK, new Vec3d(side * 0.75, -0.05, 0.7), new Vec3d(side * 1.15, 0.1, -0.5), 0.14f, 0.7f);
+            Boxes.link(m, v, GLOW, spot, new Vec3d(side * 0.86, 0.05, 0.5), new Vec3d(side * 1.17, 0.15, -0.4), 0.06f, 0.1f);
+            Boxes.link(m, v, light, DARK, new Vec3d(side * 0.45, 0.4, 0.2), new Vec3d(side * 0.75, 1.05, -0.7), 0.18f, 0.18f);
+            Boxes.link(m, v, GLOW, spot, new Vec3d(side * 0.75, 1.05, -0.7), new Vec3d(side * 0.8, 1.15, -1.1), 0.09f, 0.09f);
+            Boxes.cube(m, v, GLOW, RED, new Vec3d(side * 0.18, 0.04, 2.28), 0.09f, 0.07f, 0.04f);
         }
+        Boxes.cube(m, v, light, Blocks.RED_CONCRETE.getDefaultState(), new Vec3d(0, -0.38, 1.0), 0.6f, 0.08f, 1.6f); // пасть
+        Boxes.cube(m, v, light, DARK, new Vec3d(0, 0.45, 0.15), 0.9f, 0.16f, 0.8f); // лобовая броня
         if ((int) t % 40 < 12) { // раздвоенный язык
             Vec3d base = new Vec3d(0, -0.4, 2.2), fork = new Vec3d(0, -0.45, 2.9);
             Boxes.link(m, v, light, RED, base, fork, 0.1f, 0.05f);
