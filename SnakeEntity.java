@@ -14,6 +14,8 @@ import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireballEntity;
 import net.minecraft.entity.projectile.SmallFireballEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.particle.ParticleEffect;
@@ -31,7 +33,11 @@ import net.minecraft.world.World;
 
 public class SnakeEntity extends HostileEntity {
     public static final int IDLE = 0, CUTSCENE = 1, TALK = 2, WALK = 3, LASER = 4, SPIN = 5, BITE = 6,
-            MINES = 7, STUN = 8, RAIN = 9, TOWER = 10, WHEEL = 11, DRONES = 12, TAMED = 13;
+            MINES = 7, STUN = 8, RAIN = 9, TOWER = 10, WHEEL = 11, DRONES = 12, TAMED = 13, SHIFT = 14;
+    private static final TrackedData<BlockPos> BEAM = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
+    public int stateStart;
+    private int beamTicks;
+    private int[] order;
     private static final TrackedData<Integer> STATE = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Boolean> BLUE = DataTracker.registerData(SnakeEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 
@@ -51,10 +57,10 @@ public class SnakeEntity extends HostileEntity {
         stepHeight = 1.5f;
     }
 
-    // Ванильный лимит здоровья 1024, поэтому 600 HP + урон x0.5 = 1200 эффективных
+    // Ванильный лимит здоровья 1024, поэтому 1000 HP + урон x0.5 = 2000 эффективных
     public static DefaultAttributeContainer.Builder attributes() {
         return HostileEntity.createHostileAttributes()
-                .add(EntityAttributes.GENERIC_MAX_HEALTH, 600)
+                .add(EntityAttributes.GENERIC_MAX_HEALTH, 1000)
                 .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.3)
                 .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 1)
                 .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 48);
@@ -64,10 +70,16 @@ public class SnakeEntity extends HostileEntity {
         super.initDataTracker();
         dataTracker.startTracking(STATE, IDLE);
         dataTracker.startTracking(BLUE, false);
+        dataTracker.startTracking(BEAM, BlockPos.ORIGIN);
+    }
+    public BlockPos beamEnd() { return dataTracker.get(BEAM); }
+    @Override public void onTrackedDataSet(TrackedData<?> data) {
+        super.onTrackedDataSet(data);
+        if (STATE.equals(data)) stateStart = age;
     }
     public int state() { return dataTracker.get(STATE); }
     public boolean blue() { return dataTracker.get(BLUE); }
-    private void setState(int s) { dataTracker.set(STATE, s); time = 0; }
+    private void setState(int s) { dataTracker.set(STATE, s); dataTracker.set(BEAM, BlockPos.ORIGIN); time = 0; }
 
     @Override protected void mobTick() {
         super.mobTick();
@@ -76,7 +88,25 @@ public class SnakeEntity extends HostileEntity {
         bar.setPercent(getHealth() / getMaxHealth());
         tickMines();
         int s = state();
-        if (s == TAMED) { bar.setVisible(false); return; }
+        if (s == TAMED) {
+            bar.setVisible(false);
+            if (beamTicks > 0 && --beamTicks == 0) dataTracker.set(BEAM, BlockPos.ORIGIN);
+            return;
+        }
+        if (s == SHIFT) { // переход во вторую фазу, неуязвимость
+            getNavigation().stop();
+            ring(6 - time % 30 * 0.18, ParticleTypes.SOUL_FIRE_FLAME);
+            particles(ParticleTypes.ELECTRIC_SPARK, getPos().add(0, 2, 0), 15, 2);
+            if (time % 20 == 1) playSound(SoundEvents.BLOCK_BEACON_POWER_SELECT, 3, 0.5f + time / 100f);
+            if (time > 100) {
+                dataTracker.set(BLUE, true);
+                bar.setColor(BossBar.Color.BLUE);
+                playSound(SoundEvents.ENTITY_WITHER_SPAWN, 3, 1);
+                particles(ParticleTypes.EXPLOSION_EMITTER, getPos().add(0, 2, 0), 3, 2);
+                setState(WALK);
+            }
+            return;
+        }
 
         ServerPlayerEntity p = nearest();
         if (s == IDLE) {
@@ -97,9 +127,19 @@ public class SnakeEntity extends HostileEntity {
                 if (time > (blue() ? 30 : 50)) choose(p);
             }
             case LASER -> {
-                if (time < 30) { aim = p.getPos().add(0, 1, 0); beam(tail(), aim, ParticleTypes.END_ROD, 0); }
-                else if (time < 45) beam(tail(), aim, ParticleTypes.SOUL_FIRE_FLAME, 6);
-                else next();
+                if (time < 30) { // заряд: прицел следит за игроком
+                    aim = p.getPos().add(0, 1, 0);
+                    beam(tail(), aim, ParticleTypes.END_ROD, 0);
+                    particles(ParticleTypes.SOUL_FIRE_FLAME, tail(), 6, (30 - time) * 0.05);
+                    if (time % 6 == 0) playSound(SoundEvents.BLOCK_NOTE_BLOCK_BIT, 2, 0.5f + time / 20f);
+                } else if (time < 50) {
+                    if (time == 30) {
+                        dataTracker.set(BEAM, new BlockPos(aim));
+                        playSound(SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, 3, 1.6f);
+                    }
+                    beam(tail(), aim, ParticleTypes.ELECTRIC_SPARK, 5);
+                    particles(ParticleTypes.EXPLOSION, aim, 1, 0.8);
+                } else next();
             }
             case SPIN -> {
                 ring(4, ParticleTypes.SWEEP_ATTACK);
@@ -152,13 +192,13 @@ public class SnakeEntity extends HostileEntity {
             }
             case DRONES -> {
                 getNavigation().startMovingTo(p, 0.8);
-                for (int i = 0; i < 4; i++) {
-                    double a = time * 0.08 + i * Math.PI / 2;
-                    Vec3d drone = p.getPos().add(Math.cos(a) * 5, 3, Math.sin(a) * 5);
-                    particles(ParticleTypes.ELECTRIC_SPARK, drone, 3, 0.2);
-                    if (time % 40 == i * 10) beam(drone, p.getPos().add(0, 1, 0), ParticleTypes.ELECTRIC_SPARK, 4);
+                if (time == 5) for (int k = 0; k < 4; k++) {
+                    DroneEntity d = CyberPython.DRONE.create(world);
+                    d.init(this, k);
+                    d.refreshPositionAndAngles(getX(), getY() + 4, getZ(), 0, 0);
+                    world.spawnEntity(d);
                 }
-                if (time > 160) next();
+                if (time > 60) next();
             }
         }
     }
@@ -197,15 +237,24 @@ public class SnakeEntity extends HostileEntity {
             if (time == 50) { title(p, "КИБЕР-ПИТОН"); playSound(SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 3, 0.7f); }
             if (time < 100) particles(ParticleTypes.ELECTRIC_SPARK, getPos().add(0, 2, 0), 5, 2);
             else { setState(TALK); topic = -1; step = 0; mistake = false; ask(p); }
-        } else if (time > 1200) fight(p, "Молчание тоже ответ.");
+        } else if (time > 600) fight(p, "Молчание тоже ответ.");
+    }
+
+    private String[] question() {
+        return step <= 3 ? Dialogue.CHAINS[topic][step - 1] : Dialogue.FINAL[step - 4];
     }
 
     private void ask(ServerPlayerEntity p) {
-        String q = topic < 0 ? Dialogue.INTRO : Dialogue.CHAINS[topic][step - 1][0];
+        String[] options = topic < 0 ? Dialogue.TOPICS : Arrays.copyOfRange(question(), 1, question().length);
+        String q = topic < 0 ? Dialogue.INTRO : question()[0];
         p.sendMessage(new LiteralText("\n[Питон] " + q).formatted(Formatting.GOLD), false);
-        String[] options = topic < 0 ? Dialogue.TOPICS
-                : Arrays.copyOfRange(Dialogue.CHAINS[topic][step - 1], 1, 4);
-        for (int i = 0; i < options.length; i++) {
+        order = new int[options.length];
+        for (int i = 0; i < order.length; i++) { // перемешиваем варианты
+            int k = random.nextInt(i + 1);
+            order[i] = order[k];
+            order[k] = i;
+        }
+        for (int i : order) {
             String cmd = "/snakesay " + getId() + " " + step + " " + i;
             p.sendMessage(new LiteralText("  > " + options[i]).styled(st -> st
                     .withColor(Formatting.AQUA)
@@ -214,16 +263,13 @@ public class SnakeEntity extends HostileEntity {
     }
 
     public void answer(ServerPlayerEntity p, int atStep, int a) {
-        if (state() != TALK || !p.getUuid().equals(talker) || atStep != step) return;
+        if (state() != TALK || !p.getUuid().equals(talker) || atStep != step || a >= order.length) return;
         if (topic < 0) {
             topic = a;
             mistake = a != Dialogue.PATH;
-        } else {
-            if (a > 2) return;
-            if (a != Dialogue.CORRECT[step - 1]) mistake = true;
-        }
+        } else if (a != (step <= 3 ? Dialogue.CORRECT[step - 1] : Dialogue.FINAL_CORRECT[step - 4])) mistake = true;
         time = 0;
-        if (++step <= 3) ask(p);
+        if (++step <= 5) ask(p);
         else if (mistake) fight(p, "Ошибочный ответ. Протокол уничтожения.");
         else {
             owner = p.getUuid();
@@ -241,19 +287,26 @@ public class SnakeEntity extends HostileEntity {
 
     // ---------- урон ----------
     @Override public boolean damage(DamageSource source, float amount) {
-        if (source != DamageSource.OUT_OF_WORLD) {
-            int s = state();
-            if (s == IDLE || s == CUTSCENE || s == TALK || s == TAMED) return false;
-            if (source.getAttacker() == this) return false;
-            amount *= s == STUN ? 1.0f : 0.5f; // в перегрузке урон двойной
-        }
-        boolean hurt = super.damage(source, amount);
-        if (hurt && !world.isClient && !blue() && getHealth() <= getMaxHealth() / 2 && isAlive()) {
-            dataTracker.set(BLUE, true);
-            bar.setColor(BossBar.Color.BLUE);
-            playSound(SoundEvents.ENTITY_WITHER_SPAWN, 3, 1);
+        if (world.isClient || source == DamageSource.OUT_OF_WORLD) return super.damage(source, amount);
+        int s = state();
+        if (s == IDLE || s == CUTSCENE || s == TALK || s == TAMED || s == SHIFT) return false;
+        if (source.getAttacker() == this || source.getAttacker() instanceof DroneEntity) return false;
+        amount *= s == STUN ? 1.0f : 0.5f; // в перегрузке урон двойной
+        float half = getMaxHealth() / 2;
+        if (!blue()) amount = Math.min(amount, Math.max(0, getHealth() - half)); // нельзя пробить 50%
+        boolean hurt = amount > 0 && super.damage(source, amount);
+        if (!blue() && getHealth() <= half + 0.01f) {
+            getNavigation().stop();
+            mines.clear();
+            attacks = 0;
+            setState(SHIFT);
         }
         return hurt;
+    }
+
+    @Override protected void dropLoot(DamageSource source, boolean byPlayer) {
+        super.dropLoot(source, byPlayer);
+        dropStack(new ItemStack(CyberPython.SCALE, 32 + random.nextInt(9)));
     }
 
     // ---------- езда ----------
@@ -290,6 +343,8 @@ public class SnakeEntity extends HostileEntity {
         if (id == 0) {
             Vec3d from = rider.getEyePos(), to = from.add(look.multiply(30));
             beam(from.add(look), to, ParticleTypes.SOUL_FIRE_FLAME, 0);
+            dataTracker.set(BEAM, new BlockPos(to));
+            beamTicks = 12;
             for (LivingEntity e : around(32)) {
                 Vec3d c = e.getPos().add(0, e.getHeight() / 2, 0);
                 if (e.getBoundingBox().expand(0.6).raycast(from, to).isPresent() || c.distanceTo(from) < 2) hit(e, 20);
@@ -309,7 +364,7 @@ public class SnakeEntity extends HostileEntity {
     }
     private List<LivingEntity> around(double r) {
         return world.getEntitiesByClass(LivingEntity.class, getBoundingBox().expand(r),
-                e -> e != this && e.isAlive() && !e.getUuid().equals(owner));
+                e -> e != this && !(e instanceof DroneEntity) && e.isAlive() && !e.getUuid().equals(owner));
     }
     private void area(double r, float dmg) {
         for (LivingEntity e : around(r)) hit(e, dmg);

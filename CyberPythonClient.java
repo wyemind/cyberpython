@@ -16,6 +16,7 @@ public class CyberPythonClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         EntityRendererRegistry.INSTANCE.register(CyberPython.SNAKE, SnakeRenderer::new);
+        EntityRendererRegistry.INSTANCE.register(CyberPython.DRONE, DroneRenderer::new);
         String[] names = {"laser", "mines", "spin"};
         int[] codes = {GLFW.GLFW_KEY_R, GLFW.GLFW_KEY_G, GLFW.GLFW_KEY_V};
         KeyBinding[] keys = new KeyBinding[3];

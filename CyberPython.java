@@ -24,8 +24,16 @@ public class CyberPython implements ModInitializer {
             FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, SnakeEntity::new)
                     .dimensions(EntityDimensions.fixed(2.8f, 3f)).fireImmune().trackRangeBlocks(128).build());
 
+    public static final EntityType<DroneEntity> DRONE = Registry.register(Registry.ENTITY_TYPE,
+            new Identifier("cyberpython", "drone"),
+            FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, DroneEntity::new)
+                    .dimensions(EntityDimensions.fixed(0.9f, 0.6f)).fireImmune().build());
+    public static final Item SCALE = new Item(new Item.Settings().group(ItemGroup.MISC));
+
     @Override
     public void onInitialize() {
+        FabricDefaultAttributeRegistry.register(DRONE, DroneEntity.attributes());
+        Registry.register(Registry.ITEM, new Identifier("cyberpython", "scale"), SCALE);
         FabricDefaultAttributeRegistry.register(SNAKE, SnakeEntity.attributes());
         Registry.register(Registry.ITEM, new Identifier("cyberpython", "python_egg"),
                 new SpawnEggItem(SNAKE, 0xF2C200, 0x111111, new Item.Settings().group(ItemGroup.MISC)));

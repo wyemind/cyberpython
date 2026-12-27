@@ -3,72 +3,183 @@ package cyberpython.client;
 import cyberpython.SnakeEntity;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Frustum;
-import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.Vec3f;
 
-/** Временная модель из блоков: позы меняются по состоянию. */
 public class SnakeRenderer extends EntityRenderer<SnakeEntity> {
+    private static final int N = 36, GLOW = 15728880;
+    private static final BlockState BLACK = Blocks.BLACK_CONCRETE.getDefaultState(),
+            YELLOW = Blocks.YELLOW_CONCRETE.getDefaultState(), BLUE = Blocks.BLUE_CONCRETE.getDefaultState(),
+            IRON = Blocks.IRON_BLOCK.getDefaultState(), DARK = Blocks.NETHERITE_BLOCK.getDefaultState(),
+            COPPER = Blocks.COPPER_BLOCK.getDefaultState(), LAMP = Blocks.SEA_LANTERN.getDefaultState(),
+            RED = Blocks.REDSTONE_BLOCK.getDefaultState(), FANG = Blocks.QUARTZ_BLOCK.getDefaultState(),
+            SPIKE = Blocks.POINTED_DRIPSTONE.getDefaultState(),
+            GLASS = Blocks.LIGHT_BLUE_STAINED_GLASS.getDefaultState();
+
     public SnakeRenderer(EntityRendererFactory.Context ctx) { super(ctx); }
 
     @Override
     public void render(SnakeEntity e, float yaw, float delta, MatrixStack m, VertexConsumerProvider v, int light) {
         float t = e.age + delta;
-        BlockState main = (e.blue() ? Blocks.BLUE_CONCRETE : Blocks.YELLOW_CONCRETE).getDefaultState();
-        BlockState dark = Blocks.BLACK_CONCRETE.getDefaultState();
+        int state = e.state();
         m.push();
         m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(-yaw));
-        int n = 24;
-        for (int i = 0; i < n; i++) {
-            float x = 0, y = 0.6f, z = 4 - i * 0.5f, size = i == 0 ? 1.8f : 1.4f - i * 0.03f;
-            switch (e.state()) {
-                case SnakeEntity.SPIN -> {
-                    float a = i * 0.55f + t * 0.6f, r = 0.8f + i * 0.13f;
-                    x = (float) Math.cos(a) * r; z = (float) Math.sin(a) * r;
-                }
-                case SnakeEntity.WHEEL -> {
-                    float a = (float) (i * Math.PI * 2 / n) + t * 0.5f;
-                    y = 2.8f + (float) Math.sin(a) * 2.4f; z = (float) Math.cos(a) * 2.4f;
-                }
-                case SnakeEntity.TOWER -> {
-                    float a = i * 0.8f;
-                    x = (float) Math.cos(a); z = (float) Math.sin(a); y = (n - i) * 0.28f;
-                }
-                default -> {
-                    float wave = e.state() == SnakeEntity.STUN ? 0 : t * 0.2f;
-                    x = (float) Math.sin(i * 0.5f - wave) * 0.8f;
-                    if (i < 5) y += (5 - i) * 0.45f;   // поднятая голова
-                    if (i > 18) y += (i - 18) * 0.55f; // хвост-пушка
-                }
-            }
-            block(m, v, light, i % 4 < 2 ? main : dark, x, y, z, size);
-            if (e.state() == SnakeEntity.WHEEL && i % 2 == 0)
-                block(m, v, light, Blocks.IRON_BLOCK.getDefaultState(), x + 0.8f, y, z, 0.35f);
-            if (i == 0) { // глаза
-                block(m, v, 15728880, Blocks.REDSTONE_BLOCK.getDefaultState(), x + 0.6f, y + 0.4f, z + 0.8f, 0.35f);
-                block(m, v, 15728880, Blocks.REDSTONE_BLOCK.getDefaultState(), x - 0.6f, y + 0.4f, z + 0.8f, 0.35f);
-            }
+        Vec3d[] pts = new Vec3d[N];
+        for (int i = 0; i < N; i++) pts[i] = point(state, i, t);
+
+        float progress = MathHelper.clamp((t - e.stateStart) / 100f, 0, 1);
+        for (int i = 0; i < N - 1; i++) {
+            float w = i < 24 ? 1.15f : 1.15f - (i - 24) * 0.07f;
+            Boxes.link(m, v, light, BLACK, pts[i], pts[i + 1], w, w * 0.85f);
+            BlockState spot = color(e, i, progress, t);
+            int glow = state == SnakeEntity.SHIFT || state == SnakeEntity.STUN && (int) t % 6 < 3 ? GLOW : light;
+            Vec3d d = pts[i + 1].subtract(pts[i]);
+            // неровные пятна: то на спине, то по бокам
+            if (i % 3 == 0) Boxes.link(m, v, glow, spot, pts[i].add(0, 0.08, 0), pts[i].add(d.multiply(0.9)).add(0, 0.08, 0),
+                    w * 0.55f, w * 0.85f);
+            if (i % 3 == 1) Boxes.link(m, v, glow, spot, pts[i].add(0, -0.05, 0), pts[i].add(d.multiply(0.6)).add(0, -0.05, 0),
+                    w * 1.06f, w * 0.4f);
+            if (i % 5 == 2) Boxes.link(m, v, glow, spot, pts[i].add(d.multiply(0.3)).add(0, 0.2, 0), pts[i + 1].add(0, 0.2, 0),
+                    w * 0.9f, w * 0.5f);
         }
+
+        Vec3d forward = state == SnakeEntity.WHEEL ? pts[0].subtract(pts[1]) : new Vec3d(0, 0, 1);
+        head(e, m, v, light, pts[0], forward, progress, t);
+
+        if (state == SnakeEntity.WHEEL) for (int i = 1; i < N; i += 2) {
+            for (int side : new int[]{-1, 1}) spike(m, v, light, pts[i].add(side * 1.0, 0, 0), 0, -side * 90);
+            float a = (float) Math.toDegrees(Math.atan2(pts[i].z, pts[i].y - 3));
+            Vec3d out = pts[i].subtract(0, 3, 0).normalize();
+            spike(m, v, light, pts[i].add(out), a, 0);
+        }
+        if (state == SnakeEntity.TOWER) tower(e, m, v, light, t);
         m.pop();
+
+        BlockPos end = e.beamEnd();
+        if (!end.equals(BlockPos.ORIGIN)) { // лазер: ядро, оболочка и кольца
+            Vec3d pos = new Vec3d(MathHelper.lerp(delta, e.lastRenderX, e.getX()),
+                    MathHelper.lerp(delta, e.lastRenderY, e.getY()), MathHelper.lerp(delta, e.lastRenderZ, e.getZ()));
+            double r = Math.toRadians(e.bodyYaw);
+            Vec3d from = new Vec3d(Math.sin(r) * 6, 3.5, -Math.cos(r) * 6);
+            Vec3d to = Vec3d.ofCenter(end).subtract(pos), d = to.subtract(from);
+            float pulse = 1 + 0.25f * MathHelper.sin(t * 1.8f);
+            Boxes.link(m, v, GLOW, LAMP, from, to, 0.3f * pulse, 0.3f * pulse);
+            Boxes.link(m, v, GLOW, GLASS, from, to, 0.7f * pulse, 0.7f * pulse);
+            for (int i = 0; i < 8; i++) {
+                double k = (i + t * 0.25) % 8 / 8;
+                Vec3d c = from.add(d.multiply(k));
+                Boxes.link(m, v, GLOW, GLASS, c, c.add(d.normalize().multiply(0.2)), 1.3f, 1.3f);
+            }
+            Boxes.cube(m, v, GLOW, LAMP, from, pulse, pulse, pulse);
+        }
         super.render(e, yaw, delta, m, v, light);
     }
 
-    private void block(MatrixStack m, VertexConsumerProvider v, int light, BlockState s,
-                       float x, float y, float z, float size) {
+    private Vec3d point(int state, int i, float t) {
+        switch (state) {
+            case SnakeEntity.SPIN -> {
+                double a = i * 0.45 + t * 0.6, r = 0.8 + i * 0.1;
+                return new Vec3d(Math.cos(a) * r, 0.7, Math.sin(a) * r);
+            }
+            case SnakeEntity.WHEEL -> {
+                double a = i * Math.PI * 2 / N + t * 0.5;
+                return new Vec3d(0, 3 + Math.sin(a) * 2.5, Math.cos(a) * 2.5);
+            }
+            case SnakeEntity.TOWER -> {
+                double a = i * 0.6, r = 1.0 + i * 0.02;
+                return new Vec3d(Math.cos(a) * r, 0.5 + (N - 1 - i) * 0.15, Math.sin(a) * r);
+            }
+            default -> {
+                double wave = state == SnakeEntity.STUN ? 0 : t * 0.2;
+                double x = Math.sin(i * 0.33 - wave) * 0.9 * Math.min(1, i / 8.0), y = 0.6, z = 4 - i * 0.34;
+                if (i < 9) y += (9 - i) * 0.24;
+                if (i > 27) y += (i - 27) * 0.36;
+                return new Vec3d(x, y, z);
+            }
+        }
+    }
+
+    private BlockState color(SnakeEntity e, int i, float progress, float t) {
+        if (e.state() == SnakeEntity.SHIFT) { // перелив из жёлтого в синий волной от головы
+            double edge = progress * (N + 8) - 4;
+            if (i < edge - 3) return BLUE;
+            if (i < edge + 3) return ((int) (t / 2) + i) % 2 == 0 ? BLUE : YELLOW;
+            return YELLOW;
+        }
+        return e.blue() ? BLUE : YELLOW;
+    }
+
+    private void head(SnakeEntity e, MatrixStack m, VertexConsumerProvider v, int light,
+                      Vec3d at, Vec3d forward, float progress, float t) {
+        BlockState spot = color(e, 0, progress, t);
         m.push();
-        m.translate(x, y, z);
-        m.scale(size, size, size);
-        m.translate(-0.5, -0.5, -0.5);
-        MinecraftClient.getInstance().getBlockRenderManager()
-                .renderBlockAsEntity(s, m, v, light, OverlayTexture.DEFAULT_UV);
+        m.translate(at.x, at.y, at.z);
+        m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion((float) Math.toDegrees(Math.atan2(forward.x, forward.z))));
+        Boxes.cube(m, v, light, BLACK, new Vec3d(0, 0, 0.3), 1.5f, 0.8f, 1.1f);      // череп
+        Boxes.cube(m, v, light, BLACK, new Vec3d(0, -0.05, 1.3), 1.05f, 0.6f, 1.0f); // морда
+        Boxes.cube(m, v, light, BLACK, new Vec3d(0, -0.1, 2.0), 0.65f, 0.45f, 0.5f); // нос
+        Boxes.cube(m, v, light, spot, new Vec3d(0, 0.38, 0.9), 0.3f, 0.12f, 2.2f);   // полоса
+        float open = e.state() == SnakeEntity.BITE ? 0.55f : 0.08f + 0.04f * MathHelper.sin(t * 0.1f);
+        Boxes.link(m, v, light, spot, new Vec3d(0, -0.45, 0.1), new Vec3d(0, -0.5 - open, 2.0), 0.8f, 0.22f); // челюсть
+        for (int side : new int[]{-1, 1}) {
+            Boxes.cube(m, v, GLOW, RED, new Vec3d(side * 0.66, 0.2, 0.75), 0.22f, 0.16f, 0.36f); // глаза
+            Boxes.cube(m, v, light, spot, new Vec3d(side * 0.62, 0.38, 0.65), 0.3f, 0.14f, 0.8f); // брови
+            Boxes.cube(m, v, light, spot, new Vec3d(side * 0.54, -0.2, 1.3), 0.08f, 0.14f, 1.3f);
+            Boxes.cube(m, v, light, FANG, new Vec3d(side * 0.28, -0.5, 1.9), 0.12f, 0.45f, 0.12f); // клыки
+        }
+        if ((int) t % 40 < 12) { // раздвоенный язык
+            Vec3d base = new Vec3d(0, -0.4, 2.2), fork = new Vec3d(0, -0.45, 2.9);
+            Boxes.link(m, v, light, RED, base, fork, 0.1f, 0.05f);
+            for (int side : new int[]{-1, 1})
+                Boxes.link(m, v, light, RED, fork, fork.add(side * 0.2, 0, 0.35), 0.07f, 0.04f);
+        }
         m.pop();
+    }
+
+    private void spike(MatrixStack m, VertexConsumerProvider v, int light, Vec3d at, float rotX, float rotZ) {
+        m.push();
+        m.translate(at.x, at.y, at.z);
+        m.multiply(Vec3f.POSITIVE_X.getDegreesQuaternion(rotX));
+        m.multiply(Vec3f.POSITIVE_Z.getDegreesQuaternion(rotZ));
+        Boxes.cube(m, v, light, SPIKE, Vec3d.ZERO, 1.2f, 1.2f, 1.2f);
+        m.pop();
+    }
+
+    private void tower(SnakeEntity e, MatrixStack m, VertexConsumerProvider v, int light, float t) {
+        Boxes.cube(m, v, light, DARK, new Vec3d(0, 0.15, 0), 4.2f, 0.3f, 4.2f);
+        for (int x : new int[]{-1, 1}) for (int z : new int[]{-1, 1}) { // опоры
+            Boxes.link(m, v, light, IRON, new Vec3d(x * 2.2, 0, z * 2.2), new Vec3d(x * 0.9, 5.5, z * 0.9), 0.3f, 0.3f);
+            Boxes.cube(m, v, GLOW, LAMP, new Vec3d(x * 1.9, 0.5, z * 1.9), 0.4f, 0.4f, 0.4f);
+        }
+        for (int i = 0; i < 4; i++) { // четыре пушки
+            m.push();
+            m.multiply(Vec3f.POSITIVE_Y.getDegreesQuaternion(i * 90));
+            Boxes.cube(m, v, light, DARK, new Vec3d(0, 3, 1.5), 0.8f, 0.7f, 0.8f);
+            Boxes.cube(m, v, light, IRON, new Vec3d(0, 3, 2.3), 0.4f, 0.4f, 1.0f);
+            Boxes.cube(m, v, GLOW, Blocks.MAGMA_BLOCK.getDefaultState(), new Vec3d(0, 3, 2.85), 0.3f, 0.3f, 0.15f);
+            m.pop();
+        }
+        Boxes.cube(m, v, light, DARK, new Vec3d(0, 5.6, 0), 2.2f, 0.25f, 2.2f);
+        Boxes.cube(m, v, light, IRON, new Vec3d(0, 6.6, 0), 0.3f, 2.0f, 0.3f); // катушка теслы
+        for (int i = 0; i < 4; i++) {
+            float w = 1.5f - i * 0.25f;
+            Boxes.cube(m, v, light, COPPER, new Vec3d(0, 6.0 + i * 0.4, 0), w, 0.15f, w);
+        }
+        Boxes.cube(m, v, GLOW, LAMP, new Vec3d(0, 7.9, 0), 0.8f, 0.8f, 0.8f);
+        for (int i = 0; i < 6; i++) {
+            double a = t * 0.2 + i * Math.PI / 3;
+            Boxes.cube(m, v, GLOW, GLASS, new Vec3d(Math.cos(a) * 1.2, 7.9 + Math.sin(a * 2) * 0.3, Math.sin(a) * 1.2),
+                    0.25f, 0.25f, 0.25f);
+        }
     }
 
     @Override public boolean shouldRender(SnakeEntity e, Frustum f, double x, double y, double z) { return true; }
